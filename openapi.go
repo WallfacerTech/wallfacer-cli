@@ -577,6 +577,96 @@ func OpenapiAttachorReplaceTheGitTokenOneAgentAuthenticatesWithTheTokenIsValidat
 	return resp, decoded, nil
 }
 
+// OpenapiResetAnAgentsAvatar Reset an agent's avatar
+func OpenapiResetAnAgentsAvatar(paramAccountId string, paramAgentUserId string, params *viper.Viper) (*gentleman.Response, interface{}, error) {
+	handlerPath := "resetanagentsavatar"
+	if openapiSubcommand {
+		handlerPath = "openapi " + handlerPath
+	}
+
+	server := viper.GetString("server")
+	if server == "" {
+		server = openapiServers()[viper.GetInt("server-index")]["url"]
+	}
+
+	url := server + "/v1/accounts/{account_id}/agents/{agent_user_id}/avatar"
+	url = strings.Replace(url, "{account_id}", paramAccountId, 1)
+	url = strings.Replace(url, "{agent_user_id}", paramAgentUserId, 1)
+
+	req := cli.Client.Delete().URL(url)
+
+	cli.HandleBefore(handlerPath, params, req)
+
+	resp, err := req.Do()
+	if err != nil {
+		return nil, nil, errors.Wrap(err, "Request failed")
+	}
+
+	var decoded interface{}
+
+	if resp.StatusCode < 400 {
+		if err := cli.UnmarshalResponse(resp, &decoded); err != nil {
+			return nil, nil, errors.Wrap(err, "Unmarshalling response failed")
+		}
+	} else {
+		return nil, nil, errors.Errorf("HTTP %d: %s", resp.StatusCode, resp.String())
+	}
+
+	after := cli.HandleAfter(handlerPath, params, resp, decoded)
+	if after != nil {
+		decoded = after
+	}
+
+	return resp, decoded, nil
+}
+
+// OpenapiSetAnAgentsAvatar Set an agent's avatar
+func OpenapiSetAnAgentsAvatar(paramAccountId string, paramAgentUserId string, params *viper.Viper, body string) (*gentleman.Response, map[string]interface{}, error) {
+	handlerPath := "setanagentsavatar"
+	if openapiSubcommand {
+		handlerPath = "openapi " + handlerPath
+	}
+
+	server := viper.GetString("server")
+	if server == "" {
+		server = openapiServers()[viper.GetInt("server-index")]["url"]
+	}
+
+	url := server + "/v1/accounts/{account_id}/agents/{agent_user_id}/avatar"
+	url = strings.Replace(url, "{account_id}", paramAccountId, 1)
+	url = strings.Replace(url, "{agent_user_id}", paramAgentUserId, 1)
+
+	req := cli.Client.Post().URL(url)
+
+	if body != "" {
+		req = req.AddHeader("Content-Type", "multipart/form-data").BodyString(body)
+	}
+
+	cli.HandleBefore(handlerPath, params, req)
+
+	resp, err := req.Do()
+	if err != nil {
+		return nil, nil, errors.Wrap(err, "Request failed")
+	}
+
+	var decoded map[string]interface{}
+
+	if resp.StatusCode < 400 {
+		if err := cli.UnmarshalResponse(resp, &decoded); err != nil {
+			return nil, nil, errors.Wrap(err, "Unmarshalling response failed")
+		}
+	} else {
+		return nil, nil, errors.Errorf("HTTP %d: %s", resp.StatusCode, resp.String())
+	}
+
+	after := cli.HandleAfter(handlerPath, params, resp, decoded)
+	if after != nil {
+		decoded = after.(map[string]interface{})
+	}
+
+	return resp, decoded, nil
+}
+
 // OpenapiClearSavedBrowserState Clear saved browser state
 func OpenapiClearSavedBrowserState(paramAccountId string, paramAgentUserId string, params *viper.Viper) (*gentleman.Response, map[string]interface{}, error) {
 	handlerPath := "clearsavedbrowserstate"
@@ -2187,174 +2277,6 @@ func OpenapiGetOneAIEmployeesPerformance(paramAccountId string, paramAgentUserId
 	if paramDays != 0 {
 		req = req.AddQuery("days", fmt.Sprintf("%v", paramDays))
 	}
-
-	cli.HandleBefore(handlerPath, params, req)
-
-	resp, err := req.Do()
-	if err != nil {
-		return nil, nil, errors.Wrap(err, "Request failed")
-	}
-
-	var decoded interface{}
-
-	if resp.StatusCode < 400 {
-		if err := cli.UnmarshalResponse(resp, &decoded); err != nil {
-			return nil, nil, errors.Wrap(err, "Unmarshalling response failed")
-		}
-	} else {
-		return nil, nil, errors.Errorf("HTTP %d: %s", resp.StatusCode, resp.String())
-	}
-
-	after := cli.HandleAfter(handlerPath, params, resp, decoded)
-	if after != nil {
-		decoded = after
-	}
-
-	return resp, decoded, nil
-}
-
-// OpenapiGetV1AccountsAccountIdAnalyticsAutonomy getV1AccountsAccount_idAnalyticsAutonomy
-func OpenapiGetV1AccountsAccountIdAnalyticsAutonomy(paramAccountId string, params *viper.Viper) (*gentleman.Response, interface{}, error) {
-	handlerPath := "getv1accountsaccount-idanalyticsautonomy"
-	if openapiSubcommand {
-		handlerPath = "openapi " + handlerPath
-	}
-
-	server := viper.GetString("server")
-	if server == "" {
-		server = openapiServers()[viper.GetInt("server-index")]["url"]
-	}
-
-	url := server + "/v1/accounts/{account_id}/analytics/autonomy"
-	url = strings.Replace(url, "{account_id}", paramAccountId, 1)
-
-	req := cli.Client.Get().URL(url)
-
-	cli.HandleBefore(handlerPath, params, req)
-
-	resp, err := req.Do()
-	if err != nil {
-		return nil, nil, errors.Wrap(err, "Request failed")
-	}
-
-	var decoded interface{}
-
-	if resp.StatusCode < 400 {
-		if err := cli.UnmarshalResponse(resp, &decoded); err != nil {
-			return nil, nil, errors.Wrap(err, "Unmarshalling response failed")
-		}
-	} else {
-		return nil, nil, errors.Errorf("HTTP %d: %s", resp.StatusCode, resp.String())
-	}
-
-	after := cli.HandleAfter(handlerPath, params, resp, decoded)
-	if after != nil {
-		decoded = after
-	}
-
-	return resp, decoded, nil
-}
-
-// OpenapiGetV1AccountsAccountIdAnalyticsBottlenecks getV1AccountsAccount_idAnalyticsBottlenecks
-func OpenapiGetV1AccountsAccountIdAnalyticsBottlenecks(paramAccountId string, params *viper.Viper) (*gentleman.Response, interface{}, error) {
-	handlerPath := "getv1accountsaccount-idanalyticsbottlenecks"
-	if openapiSubcommand {
-		handlerPath = "openapi " + handlerPath
-	}
-
-	server := viper.GetString("server")
-	if server == "" {
-		server = openapiServers()[viper.GetInt("server-index")]["url"]
-	}
-
-	url := server + "/v1/accounts/{account_id}/analytics/bottlenecks"
-	url = strings.Replace(url, "{account_id}", paramAccountId, 1)
-
-	req := cli.Client.Get().URL(url)
-
-	cli.HandleBefore(handlerPath, params, req)
-
-	resp, err := req.Do()
-	if err != nil {
-		return nil, nil, errors.Wrap(err, "Request failed")
-	}
-
-	var decoded interface{}
-
-	if resp.StatusCode < 400 {
-		if err := cli.UnmarshalResponse(resp, &decoded); err != nil {
-			return nil, nil, errors.Wrap(err, "Unmarshalling response failed")
-		}
-	} else {
-		return nil, nil, errors.Errorf("HTTP %d: %s", resp.StatusCode, resp.String())
-	}
-
-	after := cli.HandleAfter(handlerPath, params, resp, decoded)
-	if after != nil {
-		decoded = after
-	}
-
-	return resp, decoded, nil
-}
-
-// OpenapiGetV1AccountsAccountIdAnalyticsCompletion getV1AccountsAccount_idAnalyticsCompletion
-func OpenapiGetV1AccountsAccountIdAnalyticsCompletion(paramAccountId string, params *viper.Viper) (*gentleman.Response, interface{}, error) {
-	handlerPath := "getv1accountsaccount-idanalyticscompletion"
-	if openapiSubcommand {
-		handlerPath = "openapi " + handlerPath
-	}
-
-	server := viper.GetString("server")
-	if server == "" {
-		server = openapiServers()[viper.GetInt("server-index")]["url"]
-	}
-
-	url := server + "/v1/accounts/{account_id}/analytics/completion"
-	url = strings.Replace(url, "{account_id}", paramAccountId, 1)
-
-	req := cli.Client.Get().URL(url)
-
-	cli.HandleBefore(handlerPath, params, req)
-
-	resp, err := req.Do()
-	if err != nil {
-		return nil, nil, errors.Wrap(err, "Request failed")
-	}
-
-	var decoded interface{}
-
-	if resp.StatusCode < 400 {
-		if err := cli.UnmarshalResponse(resp, &decoded); err != nil {
-			return nil, nil, errors.Wrap(err, "Unmarshalling response failed")
-		}
-	} else {
-		return nil, nil, errors.Errorf("HTTP %d: %s", resp.StatusCode, resp.String())
-	}
-
-	after := cli.HandleAfter(handlerPath, params, resp, decoded)
-	if after != nil {
-		decoded = after
-	}
-
-	return resp, decoded, nil
-}
-
-// OpenapiGetV1AccountsAccountIdAnalyticsHandbooks getV1AccountsAccount_idAnalyticsHandbooks
-func OpenapiGetV1AccountsAccountIdAnalyticsHandbooks(paramAccountId string, params *viper.Viper) (*gentleman.Response, interface{}, error) {
-	handlerPath := "getv1accountsaccount-idanalyticshandbooks"
-	if openapiSubcommand {
-		handlerPath = "openapi " + handlerPath
-	}
-
-	server := viper.GetString("server")
-	if server == "" {
-		server = openapiServers()[viper.GetInt("server-index")]["url"]
-	}
-
-	url := server + "/v1/accounts/{account_id}/analytics/handbooks"
-	url = strings.Replace(url, "{account_id}", paramAccountId, 1)
-
-	req := cli.Client.Get().URL(url)
 
 	cli.HandleBefore(handlerPath, params, req)
 
@@ -9753,142 +9675,6 @@ func openapiRegister(subcommand bool) {
 			var examples string
 
 			cmd := &cobra.Command{
-				Use:     "analytics-autonomy account-id",
-				Short:   "getV1AccountsAccount_idAnalyticsAutonomy",
-				Long:    cli.Markdown(""),
-				Example: examples,
-				Args:    cobra.MinimumNArgs(1),
-				Run: func(cmd *cobra.Command, args []string) {
-
-					_, decoded, err := OpenapiGetV1AccountsAccountIdAnalyticsAutonomy(args[0], params)
-					if err != nil {
-						log.Fatal().Err(err).Msg("Error calling operation")
-					}
-
-					if err := cli.Formatter.Format(decoded); err != nil {
-						log.Fatal().Err(err).Msg("Formatting failed")
-					}
-
-				},
-			}
-			groupCmd.AddCommand(cmd)
-
-			cli.SetCustomFlags(cmd)
-
-			if cmd.Flags().HasFlags() {
-				params.BindPFlags(cmd.Flags())
-			}
-
-		}()
-
-		func() {
-			params := viper.New()
-
-			var examples string
-
-			cmd := &cobra.Command{
-				Use:     "analytics-bottlenecks account-id",
-				Short:   "getV1AccountsAccount_idAnalyticsBottlenecks",
-				Long:    cli.Markdown(""),
-				Example: examples,
-				Args:    cobra.MinimumNArgs(1),
-				Run: func(cmd *cobra.Command, args []string) {
-
-					_, decoded, err := OpenapiGetV1AccountsAccountIdAnalyticsBottlenecks(args[0], params)
-					if err != nil {
-						log.Fatal().Err(err).Msg("Error calling operation")
-					}
-
-					if err := cli.Formatter.Format(decoded); err != nil {
-						log.Fatal().Err(err).Msg("Formatting failed")
-					}
-
-				},
-			}
-			groupCmd.AddCommand(cmd)
-
-			cli.SetCustomFlags(cmd)
-
-			if cmd.Flags().HasFlags() {
-				params.BindPFlags(cmd.Flags())
-			}
-
-		}()
-
-		func() {
-			params := viper.New()
-
-			var examples string
-
-			cmd := &cobra.Command{
-				Use:     "analytics-completion account-id",
-				Short:   "getV1AccountsAccount_idAnalyticsCompletion",
-				Long:    cli.Markdown(""),
-				Example: examples,
-				Args:    cobra.MinimumNArgs(1),
-				Run: func(cmd *cobra.Command, args []string) {
-
-					_, decoded, err := OpenapiGetV1AccountsAccountIdAnalyticsCompletion(args[0], params)
-					if err != nil {
-						log.Fatal().Err(err).Msg("Error calling operation")
-					}
-
-					if err := cli.Formatter.Format(decoded); err != nil {
-						log.Fatal().Err(err).Msg("Formatting failed")
-					}
-
-				},
-			}
-			groupCmd.AddCommand(cmd)
-
-			cli.SetCustomFlags(cmd)
-
-			if cmd.Flags().HasFlags() {
-				params.BindPFlags(cmd.Flags())
-			}
-
-		}()
-
-		func() {
-			params := viper.New()
-
-			var examples string
-
-			cmd := &cobra.Command{
-				Use:     "analytics-handbooks account-id",
-				Short:   "getV1AccountsAccount_idAnalyticsHandbooks",
-				Long:    cli.Markdown(""),
-				Example: examples,
-				Args:    cobra.MinimumNArgs(1),
-				Run: func(cmd *cobra.Command, args []string) {
-
-					_, decoded, err := OpenapiGetV1AccountsAccountIdAnalyticsHandbooks(args[0], params)
-					if err != nil {
-						log.Fatal().Err(err).Msg("Error calling operation")
-					}
-
-					if err := cli.Formatter.Format(decoded); err != nil {
-						log.Fatal().Err(err).Msg("Formatting failed")
-					}
-
-				},
-			}
-			groupCmd.AddCommand(cmd)
-
-			cli.SetCustomFlags(cmd)
-
-			if cmd.Flags().HasFlags() {
-				params.BindPFlags(cmd.Flags())
-			}
-
-		}()
-
-		func() {
-			params := viper.New()
-
-			var examples string
-
-			cmd := &cobra.Command{
 				Use:     "analytics-usage account-id",
 				Short:   "Get account model usage",
 				Long:    cli.Markdown("The account's model usage and cost for the period. Admins and owners only.\n\n`platform` is model cost the platform paid, in USD at the model provider's rate before any account-level credit. It measures consumption and is not an invoice. It is split by `by_category`:\n\n- `employee`: work an AI employee directed, including its sub-agents' calls. `by_employee` splits this by employee.\n- `human`: work a person started.\n- `overhead`: calls the platform made for the account itself, such as naming tasks and summarizing pages.\n- `unattributed`: usage that could not be tied to any of the above. It is kept so the totals still add up.\n\n`daily`, `by_model` and `tasks` (`top` + `other` + `without_task`) each add up to `platform`. Any figure's `cost_usd` is null when the group had usage and none of it could be priced; `unpriced_records` and `unpriced_tokens` count what is missing from a total that was partly priced.\n\n`external` is usage billed outside the platform, on the account's own provider key or a vendor subscription. It is reported as records and tokens, with no dollar figure, and is never part of `platform`.\n\n`coverage.complete` is false when the period starts before usage history begins, overlaps a stretch of history that was lost, or reaches past the last update. Read it before presenting a total as final."),
@@ -10461,7 +10247,7 @@ func openapiRegister(subcommand bool) {
 			cmd := &cobra.Command{
 				Use:     "create account-id",
 				Short:   "Onboard an agent",
-				Long:    cli.Markdown("Onboards a new agent for the account. Open to any member; renaming or offboarding an agent stays admin-only. Pass a `role_id` from `GET /roles` to prefill the title, point the agent at the role's shared page, and add the role's pages and playbooks to the handbook the first time the account holds them, attributed to the new agent, with playbooks created disabled and performed by the new agent. Pass a `level` to choose the model the agent runs on; it defaults to `senior`. When no `environment_id` is given, an account-editable environment (\"{Name}'s computer\") is provisioned and set as the agent's environment so the agent is immediately runnable. The computer declares only its platform and specs (a default Linux box, no repos) and its base snapshot begins generating right away; adding repos or services to it later regenerates the snapshot.\n\nOnly `role_id`, `display_name`, `handle`, and `level` are needed. The display name must not belong to another active agent in the account.\n\nThe agent is also given a picture: the preset named by `avatar_preset`, from `GET /avatars`, or else a monogram of its display name on a color derived from it. It is stored as the agent's avatar and mirrored onto its Google and Slack accounts.\n\nEvery agent is given a Google account at its handle in your agent domain. The request does not wait for it: the account is created in the background, retried on its own while Google is unavailable or your Workspace is still being set up, and shown under the agent's identities. When something only a person can fix stops it, such as a subscription with no free seat, the agent's checklist gains an item that says what is needed.\n\nIf the account has a Slack workspace connected, the agent is given its own Slack app at the same time, carrying its name, handle and picture, and the response carries `slack_install_url`: the link somebody has to follow before the agent can be reached in Slack. If no workspace is connected, the field is null. If Slack refuses, the field is null, the agent is onboarded regardless, and its Slack identity is `failed` with the reason in `error`; giving the agent its Slack identity again retries it.\n\nWhat only a person can do arrives as the agent's onboarding checklist, written from its role: one item per login and tool the role needs, one to enable its playbooks, one to add it to Slack channels, and any steps the role adds. Read it at `GET /agents/{agent}/checklist-items`.\n## Request Schema (application/json)\n\nproperties:\n  avatar_preset:\n    description: The key of a preset picture from `GET /avatars`. The agent shows\n      it here, on its Google account, and in Slack. Omit it to give the agent a monogram\n      of its name.\n    enum:\n    - teal\n    - coral\n    - sky\n    - mint\n    - lavender\n    - amber\n    - slate\n    - rose\n    example: teal\n    nullable: true\n    type: string\n  display_name:\n    description: Name shown wherever this agent acts, including on its messages and\n      mentions in Slack. Unique among the account's active agents, ignoring case and\n      surrounding spaces; an offboarded agent's name can be reused. Must not be greater\n      than 120 characters.\n    example: Support Engineer\n    type: string\n  environment_id:\n    description: Id of the single environment the agent works in. Must be a valid\n      UUID.\n    example: null\n    nullable: true\n    type: string\n  handle:\n    description: 'The name the agent answers to everywhere: the part before the @\n      in its email address, and the name people type after the @ in Slack. Lowercase\n      letters, numbers, periods, hyphens and underscores, 2 to 64 characters, starting\n      and ending with a letter or a number. It has to be free in this account and\n      in your Google domain, and it is never reused once an agent has had it. Omit\n      it to take the one derived from the display name.'\n    example: saul\n    nullable: true\n    type: string\n  level:\n    description: 'The agent''s experience level: `junior`, `senior`, or `principal`.\n      The level decides the vendor, model, and reasoning effort the agent runs on,\n      and Wallfacer can move every agent on a level to a newer model. Defaults to\n      `senior`.'\n    enum:\n    - junior\n    - senior\n    - principal\n    example: senior\n    nullable: true\n    type: string\n  model:\n    description: 'Deprecated and ignored: the agent''s `level` decides its model.\n      Must not be greater than 120 characters.'\n    example: null\n    nullable: true\n    type: string\n  onboarding_id:\n    description: Saved first-task setup to associate with this agent. Repeating a\n      create for the same setup returns its existing agent. Must be a valid UUID.\n    example: null\n    type: string\n  role_id:\n    description: Id of the role to hire the agent into, from `GET /roles`. Only a\n      published role is accepted. The role prefills `title` when one is not given\n      and sets `role_page_id` to the role's page when one is not given. Every agent\n      hired into a role shares that page, so editing it changes the job for all of\n      them. The role also brings its pages and playbooks into the handbook, attributed\n      to the new agent, with playbooks created disabled and performed by the new agent.\n      An entry the handbook holds, or once held and deleted, is not copied again.\n      Everything a role sets is editable afterwards. Must be a valid UUID.\n    example: null\n    nullable: true\n    type: string\n  role_page_id:\n    description: Id of the handbook page that serves as the agent's job description.\n      Must be a valid UUID.\n    example: null\n    nullable: true\n    type: string\n  template:\n    description: 'Deprecated: send `role_id`. The name of a role as it was before\n      roles were records, such as `software_engineer` or `agent`, which maps to that\n      role. The role must be published. Ignored when `role_id` is sent.'\n    example: software_engineer\n    nullable: true\n    type: string\n  title:\n    description: Display title describing the role the agent fills. Defaults from\n      the role when omitted. Must not be greater than 120 characters.\n    example: Support Engineer\n    nullable: true\n    type: string\n  vendor:\n    description: 'Deprecated and ignored: the agent''s `level` decides its vendor.\n      Must not be greater than 120 characters.'\n    example: claude\n    nullable: true\n    type: string\nrequired:\n- display_name\ntype: object\n"),
+				Long:    cli.Markdown("Onboards a new agent for the account. Open to any member; renaming or offboarding an agent stays admin-only. Pass a `role_id` from `GET /roles` to prefill the title, point the agent at the role's shared page, and add the role's pages and playbooks to the handbook the first time the account holds them, attributed to the new agent, with playbooks created disabled and performed by the new agent. Pass a `level` to choose the model the agent runs on; it defaults to `senior`. When no `environment_id` is given, an account-editable environment (\"{Name}'s computer\") is provisioned and set as the agent's environment so the agent is immediately runnable. The computer declares only its platform and specs (a default Linux box, no repos) and its base snapshot begins generating right away; adding repos or services to it later regenerates the snapshot.\n\nOnly `role_id`, `display_name`, `handle`, and `level` are needed. The display name must not belong to another active agent in the account.\n\nThe agent is also given a picture: the preset named by `avatar_preset`, from `GET /avatars`, or else a monogram of its display name on a color derived from it. It is stored as the agent's avatar and mirrored onto its Google and Slack accounts. Uploading a picture with `POST /accounts/{account}/agents/{agent}/avatar` replaces it.\n\nEvery agent is given a Google account at its handle in your agent domain. The request does not wait for it: the account is created in the background, retried on its own while Google is unavailable or your Workspace is still being set up, and shown under the agent's identities. When something only a person can fix stops it, such as a subscription with no free seat, the agent's checklist gains an item that says what is needed.\n\nIf the account has a Slack workspace connected, the agent is given its own Slack app at the same time, carrying its name, handle and picture, and the response carries `slack_install_url`: the link somebody has to follow before the agent can be reached in Slack. If no workspace is connected, the field is null. If Slack refuses, the field is null, the agent is onboarded regardless, and its Slack identity is `failed` with the reason in `error`; giving the agent its Slack identity again retries it.\n\nWhat only a person can do arrives as the agent's onboarding checklist, written from its role: one item per login and tool the role needs, one to enable its playbooks, one to add it to Slack channels, and any steps the role adds. Read it at `GET /agents/{agent}/checklist-items`.\n## Request Schema (application/json)\n\nproperties:\n  avatar_preset:\n    description: The key of a preset picture from `GET /avatars`. The agent shows\n      it here, on its Google account, and in Slack. Omit it to give the agent a monogram\n      of its name.\n    enum:\n    - teal\n    - coral\n    - sky\n    - mint\n    - lavender\n    - amber\n    - slate\n    - rose\n    example: teal\n    nullable: true\n    type: string\n  display_name:\n    description: Name shown wherever this agent acts, including on its messages and\n      mentions in Slack. Unique among the account's active agents, ignoring case and\n      surrounding spaces; an offboarded agent's name can be reused. Must not be greater\n      than 120 characters.\n    example: Support Engineer\n    type: string\n  environment_id:\n    description: Id of the single environment the agent works in. Must be a valid\n      UUID.\n    example: null\n    nullable: true\n    type: string\n  handle:\n    description: 'The name the agent answers to everywhere: the part before the @\n      in its email address, and the name people type after the @ in Slack. Lowercase\n      letters, numbers, periods, hyphens and underscores, 2 to 64 characters, starting\n      and ending with a letter or a number. It has to be free in this account and\n      in your Google domain, and it is never reused once an agent has had it. Omit\n      it to take the one derived from the display name.'\n    example: saul\n    nullable: true\n    type: string\n  level:\n    description: 'The agent''s experience level: `junior`, `senior`, or `principal`.\n      The level decides the vendor, model, and reasoning effort the agent runs on,\n      and Wallfacer can move every agent on a level to a newer model. Defaults to\n      `senior`.'\n    enum:\n    - junior\n    - senior\n    - principal\n    example: senior\n    nullable: true\n    type: string\n  model:\n    description: 'Deprecated and ignored: the agent''s `level` decides its model.\n      Must not be greater than 120 characters.'\n    example: null\n    nullable: true\n    type: string\n  onboarding_id:\n    description: Saved first-task setup to associate with this agent. Repeating a\n      create for the same setup returns its existing agent. Must be a valid UUID.\n    example: null\n    type: string\n  role_id:\n    description: Id of the role to hire the agent into, from `GET /roles`. Only a\n      published role is accepted. The role prefills `title` when one is not given\n      and sets `role_page_id` to the role's page when one is not given. Every agent\n      hired into a role shares that page, so editing it changes the job for all of\n      them. The role also brings its pages and playbooks into the handbook, attributed\n      to the new agent, with playbooks created disabled and performed by the new agent.\n      An entry the handbook holds, or once held and deleted, is not copied again.\n      Everything a role sets is editable afterwards. Must be a valid UUID.\n    example: null\n    nullable: true\n    type: string\n  role_page_id:\n    description: Id of the handbook page that serves as the agent's job description.\n      Must be a valid UUID.\n    example: null\n    nullable: true\n    type: string\n  template:\n    description: 'Deprecated: send `role_id`. The name of a role as it was before\n      roles were records, such as `software_engineer` or `agent`, which maps to that\n      role. The role must be published. Ignored when `role_id` is sent.'\n    example: software_engineer\n    nullable: true\n    type: string\n  title:\n    description: Display title describing the role the agent fills. Defaults from\n      the role when omitted. Must not be greater than 120 characters.\n    example: Support Engineer\n    nullable: true\n    type: string\n  vendor:\n    description: 'Deprecated and ignored: the agent''s `level` decides its vendor.\n      Must not be greater than 120 characters.'\n    example: claude\n    nullable: true\n    type: string\nrequired:\n- display_name\ntype: object\n"),
 				Example: examples,
 				Args:    cobra.MinimumNArgs(1),
 				Run: func(cmd *cobra.Command, args []string) {
@@ -10651,6 +10437,78 @@ func openapiRegister(subcommand bool) {
 					}
 
 					_, decoded, err := OpenapiAttachorReplaceTheGitTokenOneAgentAuthenticatesWithTheTokenIsValidatedByTheFormRequestStoredEncryptedAndNeverReturnedTheGitUsernameIsResolvedFromTheTokenForDisplay(args[0], args[1], params, body)
+					if err != nil {
+						log.Fatal().Err(err).Msg("Error calling operation")
+					}
+
+					if err := cli.Formatter.Format(decoded); err != nil {
+						log.Fatal().Err(err).Msg("Formatting failed")
+					}
+
+				},
+			}
+			groupCmd.AddCommand(cmd)
+
+			cli.SetCustomFlags(cmd)
+
+			if cmd.Flags().HasFlags() {
+				params.BindPFlags(cmd.Flags())
+			}
+
+		}()
+
+		func() {
+			params := viper.New()
+
+			var examples string
+
+			cmd := &cobra.Command{
+				Use:     "avatar account-id agent-user-id",
+				Short:   "Reset an agent's avatar",
+				Long:    cli.Markdown("Puts back the agent's generated avatar: a monogram of its display name on a color derived from it, the picture it was given when it was onboarded. Requires the `admin` or `owner` role on the account.\n\nAn agent always has a picture, because Slack cannot show an app with no icon, so `avatar_url` is never empty afterwards. The agent's Google account photo and Slack app icon are updated to match within a minute. Resetting an agent that already shows its monogram succeeds the same way."),
+				Example: examples,
+				Args:    cobra.MinimumNArgs(2),
+				Run: func(cmd *cobra.Command, args []string) {
+
+					_, decoded, err := OpenapiResetAnAgentsAvatar(args[0], args[1], params)
+					if err != nil {
+						log.Fatal().Err(err).Msg("Error calling operation")
+					}
+
+					if err := cli.Formatter.Format(decoded); err != nil {
+						log.Fatal().Err(err).Msg("Formatting failed")
+					}
+
+				},
+			}
+			groupCmd.AddCommand(cmd)
+
+			cli.SetCustomFlags(cmd)
+
+			if cmd.Flags().HasFlags() {
+				params.BindPFlags(cmd.Flags())
+			}
+
+		}()
+
+		func() {
+			params := viper.New()
+
+			var examples string
+
+			cmd := &cobra.Command{
+				Use:     "create-avatar account-id agent-user-id",
+				Short:   "Set an agent's avatar",
+				Long:    cli.Markdown("Uploads a picture to use as the agent's avatar and returns the updated agent. Requires the `admin` or `owner` role on the account.\n\nSend the image as multipart form data under the `avatar` field. It must be a PNG, square, 512 to 2000 px a side, and at most 4 MB: the size Slack takes as an app icon. Crop, resize and convert it before uploading; any other image is refused with a message saying what to fix.\n\nThe agent's Google account photo and Slack app icon are updated to match within a minute. Uploading the picture the agent already has changes nothing and retries an update of its connected accounts that failed.\n\nThe `avatar_url` on the response is temporary and expires a few hours after it is issued. Re-read the agent to get a fresh one rather than storing it.\n## Request Schema (multipart/form-data)\n\nproperties:\n  avatar:\n    description: 'The picture, as a PNG file: square, 512 to 2000 px a side, truecolor\n      or grayscale (not indexed-color), at most 4 MB. Crop, resize and convert before\n      uploading; any other image is refused with the reason. Must be a file. Must\n      not be greater than 4096 kilobytes.'\n    format: binary\n    type: string\nrequired:\n- avatar\ntype: object\n"),
+				Example: examples,
+				Args:    cobra.MinimumNArgs(2),
+				Run: func(cmd *cobra.Command, args []string) {
+					body, err := cli.GetBody("multipart/form-data", args[2:])
+					if err != nil {
+						log.Fatal().Err(err).Msg("Unable to get body")
+					}
+
+					_, decoded, err := OpenapiSetAnAgentsAvatar(args[0], args[1], params, body)
 					if err != nil {
 						log.Fatal().Err(err).Msg("Error calling operation")
 					}
@@ -15831,7 +15689,7 @@ func openapiRegister(subcommand bool) {
 			cmd := &cobra.Command{
 				Use:     "update account-id task-id session-id",
 				Short:   "Update a session",
-				Long:    cli.Markdown("Drives every user-initiated state change on a session. Pass `{\"status\": \"idle\"}` to stop the current turn but keep the session usable: the ephemeral harness VM is destroyed, the harness token is rotated, and queued messages are preserved for the next user-initiated resume. Pass `{\"status\": \"closed\"}` to end the session permanently and release its VM resources.\n## Request Schema (application/json)\n\nproperties:\n  status:\n    description: The desired session status. `idle` stops the current turn; `closed`\n      ends the session.\n    example: closed\n    type: string\nrequired:\n- status\ntype: object\n"),
+				Long:    cli.Markdown("Drives every user-initiated state change on a session. Pass `{\"status\": \"idle\"}` to stop the current turn but keep the session usable. A running turn stops gracefully: its sandbox commands are killed at once, and the agent saves what it did so the next turn remembers it. The session stays busy until the turn ends, within 30 seconds, so the response may still show it working, and a message sent meanwhile starts the next turn once the stop finishes. A turn still booting is cancelled at once, along with its unsent prompt. Pass `{\"status\": \"closed\"}` to end the session permanently and release its VM resources.\n## Request Schema (application/json)\n\nproperties:\n  status:\n    description: The desired session status. `idle` stops the current turn; `closed`\n      ends the session. Asking a turn that is already stopping to stop again changes\n      nothing.\n    example: closed\n    type: string\nrequired:\n- status\ntype: object\n"),
 				Example: examples,
 				Args:    cobra.MinimumNArgs(3),
 				Run: func(cmd *cobra.Command, args []string) {
@@ -16027,7 +15885,7 @@ func openapiRegister(subcommand bool) {
 			cmd := &cobra.Command{
 				Use:     "delete account-id task-id session-id message-id",
 				Short:   "Delete a message",
-				Long:    cli.Markdown("Deletes a queued message that has not been sent yet."),
+				Long:    cli.Markdown("Deletes a queued message that has not been sent yet. Deprecated: a message sent while the agent is working now reaches the running turn, so clients no longer manage a queue."),
 				Example: examples,
 				Args:    cobra.MinimumNArgs(4),
 				Run: func(cmd *cobra.Command, args []string) {

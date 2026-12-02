@@ -282,7 +282,7 @@ components:
         avatar_url:
           type: string
           nullable: true
-          description: "The agent's picture, the one Slack and Google show, as a link that stays valid for a limited time. Null while it has none."
+          description: "The agent's picture, the one Slack and Google show, as a link that stays valid for a limited time. Null while it has none. Change it with `POST /accounts/{account}/agents/{agent}/avatar`."
         avatar_preset:
           type: string
           nullable: true
@@ -428,6 +428,14 @@ components:
         checklist_open_count:
           type: integer
           description: "How many items on the agent's onboarding checklist are still open. Read the items at `GET /agents/{agent}/checklist-items`. An open item never stops the agent working."
+        slack_app:
+          type: string
+          description: "Where the agent's Slack app stands, so a list of agents can show which still need installing without reading each one's Slack identity:\n\n- `none`: the agent has no Slack app.\n- `awaiting_approval`: the app is still being created, or is created and somebody still has to install it.\n- `failed`: the app could not be created, or nobody installed it before the install deadline.\n- `active`: the app is installed.\n\nEvery value except `active` means a person still has a step to take before the agent can be reached in Slack. The install link and the reason for a failure are on the agent's Slack identity."
+          enum:
+            - none
+            - awaiting_approval
+            - failed
+            - active
     Agent4:
       type: object
       properties:
@@ -9506,7 +9514,7 @@ paths:
     patch:
       summary: 'Update a session'
       operationId: updateASession
-      description: 'Drives every user-initiated state change on a session. Pass `{"status": "idle"}` to stop the current turn but keep the session usable: the ephemeral harness VM is destroyed, the harness token is rotated, and queued messages are preserved for the next user-initiated resume. Pass `{"status": "closed"}` to end the session permanently and release its VM resources.'
+      description: 'Drives every user-initiated state change on a session. Pass `{"status": "idle"}` to stop the current turn but keep the session usable. A running turn stops gracefully: its sandbox commands are killed at once, and the agent saves what it did so the next turn remembers it. The session stays busy until the turn ends, within 30 seconds, so the response may still show it working, and a message sent meanwhile starts the next turn once the stop finishes. A turn still booting is cancelled at once, along with its unsent prompt. Pass `{"status": "closed"}` to end the session permanently and release its VM resources.'
       parameters: []
       responses:
         200:
@@ -9704,33 +9712,6 @@ paths:
                         code:
                           type: string
                           example: validation_error
-        503:
-          description: 'The infrastructure layer rejected the destroy call while transitioning to `idle`; the harness may still be running. Retry the request.'
-          content:
-            application/json:
-              schema:
-                type: object
-                example:
-                  errors:
-                    -
-                      message: 'Failed to destroy harness VM.'
-                      code: harness_destroy_failed
-                properties:
-                  errors:
-                    type: array
-                    example:
-                      -
-                        message: 'Failed to destroy harness VM.'
-                        code: harness_destroy_failed
-                    items:
-                      type: object
-                      properties:
-                        message:
-                          type: string
-                          example: 'Failed to destroy harness VM.'
-                        code:
-                          type: string
-                          example: harness_destroy_failed
       tags:
         - Tasks
       requestBody:
@@ -9742,7 +9723,7 @@ paths:
               properties:
                 status:
                   type: string
-                  description: 'The desired session status. `idle` stops the current turn; `closed` ends the session.'
+                  description: 'The desired session status. `idle` stops the current turn; `closed` ends the session. Asking a turn that is already stopping to stop again changes nothing.'
                   example: closed
               required:
                 - status
@@ -10931,7 +10912,7 @@ paths:
     delete:
       summary: 'Delete a message'
       operationId: deleteAMessage
-      description: 'Deletes a queued message that has not been sent yet.'
+      description: 'Deletes a queued message that has not been sent yet. Deprecated: a message sent while the agent is working now reaches the running turn, so clients no longer manage a queue.'
       parameters: []
       responses:
         204:
@@ -11051,6 +11032,7 @@ paths:
                           example: invalid_state
       tags:
         - Tasks
+      deprecated: true
     parameters:
       -
         in: path
@@ -16298,7 +16280,7 @@ paths:
     post:
       summary: 'Onboard an agent'
       operationId: onboardAnAgent
-      description: "Onboards a new agent for the account. Open to any member; renaming or offboarding an agent stays admin-only. Pass a `role_id` from `GET /roles` to prefill the title, point the agent at the role's shared page, and add the role's pages and playbooks to the handbook the first time the account holds them, attributed to the new agent, with playbooks created disabled and performed by the new agent. Pass a `level` to choose the model the agent runs on; it defaults to `senior`. When no `environment_id` is given, an account-editable environment (\"{Name}'s computer\") is provisioned and set as the agent's environment so the agent is immediately runnable. The computer declares only its platform and specs (a default Linux box, no repos) and its base snapshot begins generating right away; adding repos or services to it later regenerates the snapshot.\n\nOnly `role_id`, `display_name`, `handle`, and `level` are needed. The display name must not belong to another active agent in the account.\n\nThe agent is also given a picture: the preset named by `avatar_preset`, from `GET /avatars`, or else a monogram of its display name on a color derived from it. It is stored as the agent's avatar and mirrored onto its Google and Slack accounts.\n\nEvery agent is given a Google account at its handle in your agent domain. The request does not wait for it: the account is created in the background, retried on its own while Google is unavailable or your Workspace is still being set up, and shown under the agent's identities. When something only a person can fix stops it, such as a subscription with no free seat, the agent's checklist gains an item that says what is needed.\n\nIf the account has a Slack workspace connected, the agent is given its own Slack app at the same time, carrying its name, handle and picture, and the response carries `slack_install_url`: the link somebody has to follow before the agent can be reached in Slack. If no workspace is connected, the field is null. If Slack refuses, the field is null, the agent is onboarded regardless, and its Slack identity is `failed` with the reason in `error`; giving the agent its Slack identity again retries it.\n\nWhat only a person can do arrives as the agent's onboarding checklist, written from its role: one item per login and tool the role needs, one to enable its playbooks, one to add it to Slack channels, and any steps the role adds. Read it at `GET /agents/{agent}/checklist-items`."
+      description: "Onboards a new agent for the account. Open to any member; renaming or offboarding an agent stays admin-only. Pass a `role_id` from `GET /roles` to prefill the title, point the agent at the role's shared page, and add the role's pages and playbooks to the handbook the first time the account holds them, attributed to the new agent, with playbooks created disabled and performed by the new agent. Pass a `level` to choose the model the agent runs on; it defaults to `senior`. When no `environment_id` is given, an account-editable environment (\"{Name}'s computer\") is provisioned and set as the agent's environment so the agent is immediately runnable. The computer declares only its platform and specs (a default Linux box, no repos) and its base snapshot begins generating right away; adding repos or services to it later regenerates the snapshot.\n\nOnly `role_id`, `display_name`, `handle`, and `level` are needed. The display name must not belong to another active agent in the account.\n\nThe agent is also given a picture: the preset named by `avatar_preset`, from `GET /avatars`, or else a monogram of its display name on a color derived from it. It is stored as the agent's avatar and mirrored onto its Google and Slack accounts. Uploading a picture with `POST /accounts/{account}/agents/{agent}/avatar` replaces it.\n\nEvery agent is given a Google account at its handle in your agent domain. The request does not wait for it: the account is created in the background, retried on its own while Google is unavailable or your Workspace is still being set up, and shown under the agent's identities. When something only a person can fix stops it, such as a subscription with no free seat, the agent's checklist gains an item that says what is needed.\n\nIf the account has a Slack workspace connected, the agent is given its own Slack app at the same time, carrying its name, handle and picture, and the response carries `slack_install_url`: the link somebody has to follow before the agent can be reached in Slack. If no workspace is connected, the field is null. If Slack refuses, the field is null, the agent is onboarded regardless, and its Slack identity is `failed` with the reason in `error`; giving the agent its Slack identity again retries it.\n\nWhat only a person can do arrives as the agent's onboarding checklist, written from its role: one item per login and tool the role needs, one to enable its playbooks, one to add it to Slack channels, and any steps the role adds. Read it at `GET /agents/{agent}/checklist-items`."
       parameters:
         -
           in: header
@@ -17956,15 +17938,300 @@ paths:
         required: true
         schema:
           type: integer
-  '/v1/accounts/{account_id}/analytics/autonomy':
-    get:
-      summary: ''
-      operationId: getV1AccountsAccount_idAnalyticsAutonomy
-      description: ''
+  '/v1/accounts/{account_id}/agents/{agent_user_id}/avatar':
+    post:
+      summary: "Set an agent's avatar"
+      operationId: setAnAgentsAvatar
+      description: "Uploads a picture to use as the agent's avatar and returns the updated agent. Requires the `admin` or `owner` role on the account.\n\nSend the image as multipart form data under the `avatar` field. It must be a PNG, square, 512 to 2000 px a side, and at most 4 MB: the size Slack takes as an app icon. Crop, resize and convert it before uploading; any other image is refused with a message saying what to fix.\n\nThe agent's Google account photo and Slack app icon are updated to match within a minute. Uploading the picture the agent already has changes nothing and retries an update of its connected accounts that failed.\n\nThe `avatar_url` on the response is temporary and expires a few hours after it is issued. Re-read the agent to get a fresh one rather than storing it."
       parameters: []
-      responses: {  }
+      responses:
+        200:
+          description: 'The agent, with its new `avatar_url`.'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  data:
+                    id: 0
+                    runtime:
+                      status: needs_credentials
+                      source: null
+                      vendor: claude
+                    display_name: null
+                    handle: agent
+                    email: null
+                    email_routable: false
+                    avatar_url: null
+                    avatar_preset: null
+                    title: null
+                    role_page_id: null
+                    environment_id: null
+                    role_id: null
+                    level: null
+                    model_admin_set: false
+                    credentials_admin_set: false
+                    vendor: null
+                    model: null
+                    harness_effort: null
+                    effort_label: null
+                    voice: null
+                    disabled: false
+                    disabled_at: null
+                    paused: false
+                    paused_at: null
+                    github_connected: false
+                    github_username: null
+                    anthropic_connected: false
+                    anthropic_credential_kind: null
+                    anthropic_credential_attached_at: null
+                    anthropic_account_email: null
+                    openai_connected: false
+                    openai_credential_kind: null
+                    openai_credential_attached_at: null
+                    openai_account_email: null
+                    openai_reauth_required: false
+                    xai_connected: false
+                    xai_credential_kind: null
+                    xai_credential_attached_at: null
+                    xai_account_email: null
+                    mail_policy:
+                      directable_by: members
+                      allowed_senders: []
+                      may_start_work: true
+                      replies: thread
+                    silence_threshold: 0.85
+                    show_work: true
+                    created_at: null
+                    checklist_open_count: 0
+                    slack_app: none
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Agent'
+        401:
+          description: 'Missing or invalid API token.'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  errors:
+                    -
+                      message: Unauthenticated.
+                      code: unauthenticated
+                properties:
+                  errors:
+                    type: array
+                    example:
+                      -
+                        message: Unauthenticated.
+                        code: unauthenticated
+                    items:
+                      type: object
+                      properties:
+                        message:
+                          type: string
+                          example: Unauthenticated.
+                        code:
+                          type: string
+                          example: unauthenticated
+        403:
+          description: 'Caller is a member of the account but is not an admin or owner.'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  errors:
+                    -
+                      message: 'This action requires at least the admin role.'
+                      code: insufficient_role
+                properties:
+                  errors:
+                    type: array
+                    example:
+                      -
+                        message: 'This action requires at least the admin role.'
+                        code: insufficient_role
+                    items:
+                      type: object
+                      properties:
+                        message:
+                          type: string
+                          example: 'This action requires at least the admin role.'
+                        code:
+                          type: string
+                          example: insufficient_role
+        404:
+          description: 'Agent not found.'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  errors:
+                    -
+                      message: 'Resource not found.'
+                      code: not_found
+                properties:
+                  errors:
+                    type: array
+                    example:
+                      -
+                        message: 'Resource not found.'
+                        code: not_found
+                    items:
+                      type: object
+                      properties:
+                        message:
+                          type: string
+                          example: 'Resource not found.'
+                        code:
+                          type: string
+                          example: not_found
+        422:
+          description: 'The file is missing, too large, or not a square PNG of a size Slack takes.'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  errors:
+                    -
+                      message: 'The image is 640x480 px. Slack takes a square image between 512 and 2000 px a side; crop and resize it first.'
+                      code: validation_error
+                      field: avatar
+                properties:
+                  errors:
+                    type: array
+                    example:
+                      -
+                        message: 'The image is 640x480 px. Slack takes a square image between 512 and 2000 px a side; crop and resize it first.'
+                        code: validation_error
+                        field: avatar
+                    items:
+                      type: object
+                      properties:
+                        message:
+                          type: string
+                          example: 'The image is 640x480 px. Slack takes a square image between 512 and 2000 px a side; crop and resize it first.'
+                        code:
+                          type: string
+                          example: validation_error
+                        field:
+                          type: string
+                          example: avatar
       tags:
-        - Analytics
+        - Agents
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                avatar:
+                  type: string
+                  format: binary
+                  description: 'The picture, as a PNG file: square, 512 to 2000 px a side, truecolor or grayscale (not indexed-color), at most 4 MB. Crop, resize and convert before uploading; any other image is refused with the reason. Must be a file. Must not be greater than 4096 kilobytes.'
+              required:
+                - avatar
+    delete:
+      summary: "Reset an agent's avatar"
+      operationId: resetAnAgentsAvatar
+      description: "Puts back the agent's generated avatar: a monogram of its display name on a color derived from it, the picture it was given when it was onboarded. Requires the `admin` or `owner` role on the account.\n\nAn agent always has a picture, because Slack cannot show an app with no icon, so `avatar_url` is never empty afterwards. The agent's Google account photo and Slack app icon are updated to match within a minute. Resetting an agent that already shows its monogram succeeds the same way."
+      parameters: []
+      responses:
+        204:
+          description: 'The agent shows its generated monogram.'
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: ''
+        401:
+          description: 'Missing or invalid API token.'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  errors:
+                    -
+                      message: Unauthenticated.
+                      code: unauthenticated
+                properties:
+                  errors:
+                    type: array
+                    example:
+                      -
+                        message: Unauthenticated.
+                        code: unauthenticated
+                    items:
+                      type: object
+                      properties:
+                        message:
+                          type: string
+                          example: Unauthenticated.
+                        code:
+                          type: string
+                          example: unauthenticated
+        403:
+          description: 'Caller is a member of the account but is not an admin or owner.'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  errors:
+                    -
+                      message: 'This action requires at least the admin role.'
+                      code: insufficient_role
+                properties:
+                  errors:
+                    type: array
+                    example:
+                      -
+                        message: 'This action requires at least the admin role.'
+                        code: insufficient_role
+                    items:
+                      type: object
+                      properties:
+                        message:
+                          type: string
+                          example: 'This action requires at least the admin role.'
+                        code:
+                          type: string
+                          example: insufficient_role
+        404:
+          description: 'Agent not found.'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  errors:
+                    -
+                      message: 'Resource not found.'
+                      code: not_found
+                properties:
+                  errors:
+                    type: array
+                    example:
+                      -
+                        message: 'Resource not found.'
+                        code: not_found
+                    items:
+                      type: object
+                      properties:
+                        message:
+                          type: string
+                          example: 'Resource not found.'
+                        code:
+                          type: string
+                          example: not_found
+      tags:
+        - Agents
     parameters:
       -
         in: path
@@ -17974,60 +18241,14 @@ paths:
         required: true
         schema:
           type: string
-  '/v1/accounts/{account_id}/analytics/handbooks':
-    get:
-      summary: ''
-      operationId: getV1AccountsAccount_idAnalyticsHandbooks
-      description: ''
-      parameters: []
-      responses: {  }
-      tags:
-        - Analytics
-    parameters:
       -
         in: path
-        name: account_id
-        description: 'The ID of the account.'
-        example: architecto
+        name: agent_user_id
+        description: 'The ID of the agent user.'
+        example: 16
         required: true
         schema:
-          type: string
-  '/v1/accounts/{account_id}/analytics/bottlenecks':
-    get:
-      summary: ''
-      operationId: getV1AccountsAccount_idAnalyticsBottlenecks
-      description: ''
-      parameters: []
-      responses: {  }
-      tags:
-        - Analytics
-    parameters:
-      -
-        in: path
-        name: account_id
-        description: 'The ID of the account.'
-        example: architecto
-        required: true
-        schema:
-          type: string
-  '/v1/accounts/{account_id}/analytics/completion':
-    get:
-      summary: ''
-      operationId: getV1AccountsAccount_idAnalyticsCompletion
-      description: ''
-      parameters: []
-      responses: {  }
-      tags:
-        - Analytics
-    parameters:
-      -
-        in: path
-        name: account_id
-        description: 'The ID of the account.'
-        example: architecto
-        required: true
-        schema:
-          type: string
+          type: integer
   '/v1/accounts/{account_id}/analytics/agents':
     get:
       summary: 'Get AI employee performance'
