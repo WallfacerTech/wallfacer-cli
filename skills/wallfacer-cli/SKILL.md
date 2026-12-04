@@ -44,7 +44,7 @@ wallfacer up <environment-id>
 wallfacer up <environment-id> --poll 10 --max-wait 300
 ```
 
-Flags: `--poll` (interval in seconds, default 5), `--max-wait` (timeout in seconds, default 600). Prints VM ID and port mappings when ready.
+Flags: `--poll` (interval in seconds, default 5), `--max-wait` (timeout in seconds, default 600). Prints the VM ID when ready, then each port the manifest's services declare, reachable inside the VM at `http://localhost:<port>`.
 
 ### exec
 
