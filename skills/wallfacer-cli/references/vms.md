@@ -76,10 +76,10 @@ Irreversible — the VM and all its resources are destroyed.
 Only applicable to VMs running the iOS simulator stack.
 
 ```bash
-wallfacer vms simulator <vm-id> -o json      # state: { ready, websocket_url, … }
+wallfacer vms simulator <vm-id> -o json      # { data: { simulator_ready } }
 wallfacer vms simulator-screenshot <vm-id>   # returns a signed URL
 wallfacer vms simulator-logs <vm-id>
 wallfacer vms simulator-builds <vm-id> -o json
 ```
 
-Wait for `ready == true` in the simulator state before driving the simulator over the WebSocket URL.
+Wait for `data.simulator_ready == true` before driving the simulator: `wallfacer vms simulator <vm-id> -q 'data.simulator_ready' --raw`.
