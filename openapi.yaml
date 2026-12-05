@@ -324,7 +324,7 @@ components:
         harness_effort:
           type: string
           nullable: true
-          description: 'Reasoning effort the agent works at, in its vendor''s own vocabulary: "low", "medium", "high" for claude and grok; "minimal", "low", "medium", "high", "xhigh" for codex. Null when left to the harness default, and always null for a vendor with no effort control. Call `GET /models` for each vendor''s options and default.'
+          description: 'Reasoning effort the agent works at, in its vendor''s own vocabulary: "low", "medium", "high" for claude; "minimal", "low", "medium", "high", "xhigh" for codex. Null when left to the harness default, and always null for a vendor with no effort control. Call `GET /models` for each vendor''s options and default.'
         effort_label:
           type: string
           nullable: true
@@ -387,21 +387,6 @@ components:
         openai_reauth_required:
           type: boolean
           description: 'Whether the attached ChatGPT seat needs a human to sign in again. True only when a server-side token refresh was rejected by OpenAI (signed out elsewhere, password changed, token rotated away). An expiring seat refreshes itself, so this is not the steady state. Always false for a metered API key and when no credential is attached.'
-        xai_connected:
-          type: boolean
-          description: 'Whether an xAI credential is attached to the agent, letting it run Grok models with its own credential.'
-        xai_credential_kind:
-          type: string
-          nullable: true
-          description: 'How the attached xAI credential is typed: "api_key" (a metered API key) or "subscription" (a SuperGrok / X Premium+ seat). Null when none is attached.'
-        xai_credential_attached_at:
-          type: string
-          nullable: true
-          description: 'ISO 8601 timestamp the attached xAI credential was last set. Null when none is attached.'
-        xai_account_email:
-          type: string
-          nullable: true
-          description: 'Email of the xAI account a "subscription" credential signs in as. Always null: an xAI credential carries no readable account identity. Present so a client reads the same field for every vendor.'
         mail_policy:
           type: object
           properties:
@@ -1200,10 +1185,6 @@ components:
             kind:
               type: string
           description: 'Structured provenance for who or what produced the event. The `kind` discriminates between `user`, `ai`, `integration`, and `system`; subsequent fields are kind-specific.'
-        policy_attribution:
-          type: string
-          nullable: true
-          description: 'When the event was emitted by a pipeline automation, identifies which pipeline, version, and automation produced it. Null for direct ingest.'
         occurred_at:
           type: string
           nullable: true
@@ -1699,7 +1680,7 @@ components:
           description: 'True while the agent is actively working a turn in this session, from the moment a message is accepted for delivery until the turn settles. Poll this field to tell whether a reply is still in flight, for example to keep a progress indicator up between sending a message and the first agent output.'
         vendor:
           type: string
-          description: 'Harness this session is running on. Drives which CLI the harness VM spawns and which assistant name surfaces in prose. Legacy rows default to `claude`.'
+          description: 'Harness this session is running on. Drives which CLI the harness VM spawns and which assistant name surfaces in prose. Legacy rows default to `claude`. `grok` appears only on historical sessions: that harness is retired and no new session runs on it.'
           enum:
             - claude
             - codex
@@ -1711,7 +1692,7 @@ components:
         harness_effort:
           type: string
           nullable: true
-          description: "Reasoning effort this session's turns run at, forwarded to the vendor CLI. The vocabulary is the vendor's and is not normalised across harnesses: claude and grok take `low`, `medium`, `high`; codex takes `minimal`, `low`, `medium`, `high`, `xhigh`. Null means no effort is pinned (either the harness has no effort knob or the session predates effort) and the CLI runs at its own default. Bound per-session at create time. See `GET /models` for each harness's options and default."
+          description: "Reasoning effort this session's turns run at, forwarded to the vendor CLI. The vocabulary is the vendor's and is not normalised across harnesses: claude takes `low`, `medium`, `high`; codex takes `minimal`, `low`, `medium`, `high`, `xhigh`. Null means no effort is pinned (either the harness has no effort knob or the session predates effort) and the CLI runs at its own default. Bound per-session at create time. See `GET /models` for each harness's options and default."
         effort_label:
           type: string
           nullable: true
@@ -1850,9 +1831,6 @@ components:
               type: string
               nullable: true
               description: 'The person the platform opened the conversation with, in the same finished form as `send_restriction.counterpart`. Null when unknown, including openings recorded before this field existed.'
-        analysis_mode:
-          type: boolean
-          description: "Whether an analysis span is open on this session right now. False on every ordinary session, and false as soon as a span closes.\n\nRead this rather than inferring the span's state from the transcript: the message that closes a span is itself stamped `mode: analysis`, so the last message of a closed span looks exactly like the last message of an open one. This is the session's own state and is separate from `mode` on a message, which says which span a message belongs to and stays `'analysis' | null` per row."
         message_count:
           type: integer
           description: 'Total number of messages in this session, including queued ones that have not yet been delivered to the agent.'
@@ -1899,20 +1877,7 @@ components:
               type: string
             ready:
               type: boolean
-            ports:
-              type: array
-              items:
-                type: object
-                properties:
-                  port:
-                    type: integer
-                  name:
-                    type: string
-                  url:
-                    type: string
-                  protocol:
-                    type: string
-          description: 'Summary of the VM backing this session, as `{ id, status, ready, ports }`. Included only when the caller loads the VM relation. List, show, create, and update responses always do. Empty once the VM has been destroyed. For the full VM shape call `GET /vms/{id}`.'
+          description: 'Summary of the VM backing this session, as `{ id, status, ready }`. Included only when the caller loads the VM relation. List, show, create, and update responses always do. Empty once the VM has been destroyed. For the full VM shape call `GET /vms/{id}`.'
     Snapshot:
       type: object
       properties:
@@ -2191,9 +2156,6 @@ components:
         attempt:
           type: integer
           description: 'Retry attempt number for this (task, step_id). Starts at 1.'
-        manual:
-          type: boolean
-          description: 'True when started ad-hoc from the Task page, false when emitted by the engine.'
         started_at:
           type: string
           description: 'ISO 8601 timestamp the handler started.'
@@ -2296,20 +2258,6 @@ components:
           type: string
           nullable: true
           description: 'Human-readable reason when the VM fails during boot or after it was ready. A failure may contain a fallback reason when no specific reason was reported. Null when no failure reason is available.'
-        port_mappings:
-          type: array
-          items:
-            type: object
-            properties:
-              port:
-                type: integer
-              name:
-                type: string
-              url:
-                type: string
-              protocol:
-                type: string
-          description: 'Public URLs for ports exposed by services in the manifest. Each entry is an object with `name`, `port`, `protocol`, and `url`. Empty until the VM is `ready`.'
         last_activity_at:
           type: string
           description: 'ISO 8601 timestamp of the most recent activity. The idle-timeout enforcer uses this to decide when to destroy an idle VM.'
@@ -2325,24 +2273,6 @@ components:
           description: 'ISO 8601 timestamp of the most recent change to the VM record.'
     AesAgentConfig:
       properties:
-        command:
-          type: string
-          description: 'Internal: launch binary for the agent runtime. Set by the platform.'
-        args:
-          items:
-            type: string
-          type: array
-          description: 'Internal: launch arguments for the agent runtime. Set by the platform.'
-        env:
-          additionalProperties:
-            type: string
-          type: object
-          description: "Internal: extra environment variables for the agent runtime. Set by the\nplatform."
-        port:
-          type: integer
-          maximum: 65535
-          minimum: 1
-          description: 'Internal: TCP port the agent HTTP API listens on. Set by the platform.'
         instructions:
           items:
             type: string
@@ -2817,7 +2747,7 @@ components:
           description: "Device model. Defaults to the platform's configured device when omitted.\nA selected device is preserved when the environment is saved and booted."
         runtime:
           type: string
-          description: "iOS runtime version, or latest for the newest iOS runtime installed in\nthe VM. Defaults to latest when omitted. A selected version is preserved."
+          description: "iOS runtime version, or latest for the newest iOS runtime installed in\nthe VM that supports the device. Defaults to latest when omitted. A\nselected version is preserved."
         bundle_id:
           type: string
           description: "App bundle identifier. Used to verify the app launched in the simulator\nafter a build or run. Exposed to scripts as $IOS_BUNDLE_ID."
@@ -4257,6 +4187,38 @@ paths:
                               items:
                                 type: string
                   -
+                    description: 'The manifest contains a `${services.NAME}` reference. Reach the service inside the VM on localhost at its port instead.'
+                    type: object
+                    example:
+                      errors:
+                        -
+                          message: 'This computer has too many secrets to copy.'
+                          code: too_many_secrets
+                          limit: 50
+                    properties:
+                      errors:
+                        type: array
+                        example:
+                          -
+                            message: 'This computer has too many secrets to copy.'
+                            code: too_many_secrets
+                            limit: 50
+                        items:
+                          type: object
+                          properties:
+                            message:
+                              type: string
+                              example: 'This computer has too many secrets to copy.'
+                            code:
+                              type: string
+                              example: too_many_secrets
+                            references:
+                              type: array
+                              example:
+                                - '${services.web}'
+                              items:
+                                type: string
+                  -
                     description: 'A manifest source names a branch its repo does not have. An empty repo accepts any branch.'
                     type: object
                     example:
@@ -4794,6 +4756,38 @@ paths:
                               items:
                                 type: string
                   -
+                    description: 'The manifest contains a `${services.NAME}` reference. Reach the service inside the VM on localhost at its port instead.'
+                    type: object
+                    example:
+                      errors:
+                        -
+                          message: 'The mcp_servers field serializes to 82260 bytes for HARNESS_MCP_JSON once its ${secrets.NAME} references are substituted, which must not exceed 32768 bytes. Use fewer references to large secrets, or remove servers.'
+                          code: mcp_servers_too_large_after_secrets
+                          field: mcp_servers
+                    properties:
+                      errors:
+                        type: array
+                        example:
+                          -
+                            message: 'The mcp_servers field serializes to 82260 bytes for HARNESS_MCP_JSON once its ${secrets.NAME} references are substituted, which must not exceed 32768 bytes. Use fewer references to large secrets, or remove servers.'
+                            code: mcp_servers_too_large_after_secrets
+                            field: mcp_servers
+                        items:
+                          type: object
+                          properties:
+                            message:
+                              type: string
+                              example: 'The mcp_servers field serializes to 82260 bytes for HARNESS_MCP_JSON once its ${secrets.NAME} references are substituted, which must not exceed 32768 bytes. Use fewer references to large secrets, or remove servers.'
+                            code:
+                              type: string
+                              example: mcp_servers_too_large_after_secrets
+                            references:
+                              type: array
+                              example:
+                                - '${services.web}'
+                              items:
+                                type: string
+                  -
                     description: 'A manifest source names a branch its repo does not have. An empty repo accepts any branch.'
                     type: object
                     example:
@@ -5103,12 +5097,6 @@ paths:
                       ready_at: null
                       phase: null
                       error: null
-                      port_mappings:
-                        -
-                          port: 3000
-                          name: app
-                          url: 'https://3000.vm.example.com'
-                          protocol: https
                       last_activity_at: '2026-10-08T19:21:06.991303Z'
                       destroyed_at: null
                       created_at: '2026-10-08T19:21:07.010265Z'
@@ -5121,12 +5109,6 @@ paths:
                       ready_at: null
                       phase: null
                       error: null
-                      port_mappings:
-                        -
-                          port: 3000
-                          name: app
-                          url: 'https://3000.vm.example.com'
-                          protocol: https
                       last_activity_at: '2026-10-08T19:21:07.018644Z'
                       destroyed_at: null
                       created_at: '2026-10-08T19:21:07.035932Z'
@@ -5234,12 +5216,6 @@ paths:
                     ready_at: null
                     phase: null
                     error: null
-                    port_mappings:
-                      -
-                        port: 3000
-                        name: app
-                        url: 'https://3000.vm.example.com'
-                        protocol: https
                     last_activity_at: '2026-10-08T19:21:07.049913Z'
                     destroyed_at: null
                     created_at: '2026-10-08T19:21:07.067481Z'
@@ -5582,7 +5558,7 @@ paths:
     get:
       summary: 'Get a VM'
       operationId: getAVM
-      description: 'Returns the current state of a VM including its readiness, lifecycle phase, and port mappings.'
+      description: 'Returns the current state of a VM including its readiness and lifecycle phase.'
       parameters: []
       responses:
         200:
@@ -5600,12 +5576,6 @@ paths:
                     ready_at: null
                     phase: null
                     error: null
-                    port_mappings:
-                      -
-                        port: 3000
-                        name: app
-                        url: 'https://3000.vm.example.com'
-                        protocol: https
                     last_activity_at: '2026-10-08T19:21:07.077023Z'
                     destroyed_at: null
                     created_at: '2026-10-08T19:21:07.094852Z'
@@ -5717,12 +5687,6 @@ paths:
                     ready_at: null
                     phase: null
                     error: null
-                    port_mappings:
-                      -
-                        port: 3000
-                        name: app
-                        url: 'https://3000.vm.example.com'
-                        protocol: https
                     last_activity_at: '2026-10-08T19:21:07.103415Z'
                     destroyed_at: null
                     created_at: '2026-10-08T19:21:07.120893Z'
@@ -6098,7 +6062,7 @@ paths:
     get:
       summary: 'Get simulator status'
       operationId: getSimulatorStatus
-      description: 'Returns simulator readiness and WebSocket connection URLs.'
+      description: 'Returns whether the VM has an iOS simulator session ready to drive.'
       parameters: []
       responses:
         200:
@@ -6110,8 +6074,6 @@ paths:
                 example:
                   data:
                     simulator_ready: true
-                    video_url: 'wss://gateway.example.com/ws/sim-abc123/video'
-                    control_url: 'wss://gateway.example.com/ws/sim-abc123/control'
                 properties:
                   data:
                     type: object
@@ -6119,12 +6081,6 @@ paths:
                       simulator_ready:
                         type: boolean
                         example: true
-                      video_url:
-                        type: string
-                        example: 'wss://gateway.example.com/ws/sim-abc123/video'
-                      control_url:
-                        type: string
-                        example: 'wss://gateway.example.com/ws/sim-abc123/control'
         401:
           description: 'Missing or invalid API token.'
           content:
@@ -8011,7 +7967,7 @@ paths:
                   nullable: true
                 effort:
                   type: string
-                  description: "Reasoning effort to pin on the session, in the chosen harness's own vocabulary (`low`/`medium`/`high` for claude and grok; `minimal`/`low`/`medium`/`high`/`xhigh` for codex). Call `GET /models` for each harness's options and default. When omitted, the effort pinned on the task's agent applies, and failing that the harness default. A value the harness does not offer falls back to that default rather than failing the request, so read `session.harness_effort` for what the session runs at. Must not be greater than 40 characters."
+                  description: "Reasoning effort to pin on the session, in the chosen harness's own vocabulary (`low`/`medium`/`high` for claude; `minimal`/`low`/`medium`/`high`/`xhigh` for codex). Call `GET /models` for each harness's options and default. When omitted, the effort pinned on the task's agent applies, and failing that the harness default. A value the harness does not offer falls back to that default rather than failing the request, so read `session.harness_effort` for what the session runs at. Must not be greater than 40 characters."
                   example: high
                   nullable: true
                 pipeline_id:
@@ -8787,7 +8743,7 @@ paths:
     get:
       summary: 'List sessions'
       operationId: listSessions
-      description: 'Returns sessions for a task. Filter by status or session_type using query parameters.'
+      description: 'Returns sessions for a task. Filter by status using the `status` query parameter.'
       parameters:
         -
           in: query
@@ -8867,12 +8823,6 @@ paths:
                         id: 01a11cf6-594e-7293-89f4-f5ed029de63e
                         status: running
                         ready: false
-                        ports:
-                          -
-                            port: 3000
-                            name: app
-                            url: 'https://3000.vm.example.com'
-                            protocol: https
                     -
                       id: 01a11cf6-59b8-7329-8f50-d782caf82831
                       task_id: 01a11cf6-598d-70e3-89ae-9b5ffa585c40
@@ -8917,12 +8867,6 @@ paths:
                         id: 01a11cf6-59a2-7148-97ac-a1fe2b9496d7
                         status: running
                         ready: false
-                        ports:
-                          -
-                            port: 3000
-                            name: app
-                            url: 'https://3000.vm.example.com'
-                            protocol: https
                   links:
                     first: null
                     last: null
@@ -9062,12 +9006,6 @@ paths:
                       id: 01a11cf6-59fe-707f-8f85-d1bbad92778a
                       status: running
                       ready: false
-                      ports:
-                        -
-                          port: 3000
-                          name: app
-                          url: 'https://3000.vm.example.com'
-                          protocol: https
                 properties:
                   data:
                     $ref: '#/components/schemas/Session'
@@ -9419,12 +9357,6 @@ paths:
                       id: 01a11cf6-5a57-70d0-a6cf-79752f0e30e3
                       status: running
                       ready: false
-                      ports:
-                        -
-                          port: 3000
-                          name: app
-                          url: 'https://3000.vm.example.com'
-                          protocol: https
                 properties:
                   data:
                     $ref: '#/components/schemas/Session'
@@ -9568,12 +9500,6 @@ paths:
                       id: 01a11cf6-5aaf-7161-a168-d4b85be81404
                       status: running
                       ready: false
-                      ports:
-                        -
-                          port: 3000
-                          name: app
-                          url: 'https://3000.vm.example.com'
-                          protocol: https
                 properties:
                   data:
                     $ref: '#/components/schemas/Session'
@@ -9972,13 +9898,6 @@ paths:
                             - attachment
                             - ai-title
                             - turn-input
-                        mode:
-                          type: string
-                          example: null
-                          description: "The conversation mode this message belongs to. Null on ordinary messages, which is almost all of them.\n\n- `analysis`: part of an analysis span, an administrator-only stretch of the conversation used to ask the agent how it reached a decision. Every message in the span carries it, from the one that opened it to the one that closed it. Render the run as visually distinct so a reader can tell it apart from the work either side of it: the span stays in the thread afterwards as the record of what was asked, but the agent itself is returned to the conversation it was having before, and its later replies have no knowledge of it."
-                          nullable: true
-                          enum:
-                            - analysis
                         sequence:
                           type: integer
                           example: 50
@@ -10054,7 +9973,6 @@ paths:
                       - session_id
                       - payload
                       - type
-                      - mode
                       - sequence
                       - status
                       - display_text
@@ -10256,13 +10174,6 @@ paths:
                           - attachment
                           - ai-title
                           - turn-input
-                      mode:
-                        type: string
-                        example: null
-                        description: "The conversation mode this message belongs to. Null on ordinary messages, which is almost all of them.\n\n- `analysis`: part of an analysis span, an administrator-only stretch of the conversation used to ask the agent how it reached a decision. Every message in the span carries it, from the one that opened it to the one that closed it. Render the run as visually distinct so a reader can tell it apart from the work either side of it: the span stays in the thread afterwards as the record of what was asked, but the agent itself is returned to the conversation it was having before, and its later replies have no knowledge of it."
-                        nullable: true
-                        enum:
-                          - analysis
                       sequence:
                         type: integer
                         example: 86
@@ -10338,7 +10249,6 @@ paths:
                       - session_id
                       - payload
                       - type
-                      - mode
                       - sequence
                       - status
                       - display_text
@@ -10732,13 +10642,6 @@ paths:
                           - attachment
                           - ai-title
                           - turn-input
-                      mode:
-                        type: string
-                        example: null
-                        description: "The conversation mode this message belongs to. Null on ordinary messages, which is almost all of them.\n\n- `analysis`: part of an analysis span, an administrator-only stretch of the conversation used to ask the agent how it reached a decision. Every message in the span carries it, from the one that opened it to the one that closed it. Render the run as visually distinct so a reader can tell it apart from the work either side of it: the span stays in the thread afterwards as the record of what was asked, but the agent itself is returned to the conversation it was having before, and its later replies have no knowledge of it."
-                        nullable: true
-                        enum:
-                          - analysis
                       sequence:
                         type: integer
                         example: 32
@@ -10814,7 +10717,6 @@ paths:
                       - session_id
                       - payload
                       - type
-                      - mode
                       - sequence
                       - status
                       - display_text
@@ -16973,11 +16875,6 @@ paths:
                   description: "Deprecated and ignored: an agent's own vendor credential is no longer attached through this endpoint."
                   example: null
                   nullable: true
-                xai_api_key:
-                  type: string
-                  description: "Deprecated and ignored: an agent's own vendor credential is no longer attached through this endpoint."
-                  example: null
-                  nullable: true
                 anthropic_credential_kind:
                   type: string
                   description: 'Deprecated and ignored, with the matching `*_api_key` field.'
@@ -16987,14 +16884,6 @@ paths:
                     - subscription
                   nullable: true
                 openai_credential_kind:
-                  type: string
-                  description: 'Deprecated and ignored, with the matching `*_api_key` field.'
-                  example: api_key
-                  enum:
-                    - api_key
-                    - subscription
-                  nullable: true
-                xai_credential_kind:
                   type: string
                   description: 'Deprecated and ignored, with the matching `*_api_key` field.'
                   example: api_key
@@ -29972,7 +29861,7 @@ paths:
                       events:
                         type: array
                         example: []
-                        description: 'The task event timeline, oldest first: the triggering event, step completions, and anything else routed to this task. Each entry carries the full event payload (`data`), plus `sequence`, `actor`, `policy_attribution`, and timestamps, matching the task events endpoint, so the timeline is self-contained.'
+                        description: 'The task event timeline, oldest first: the triggering event, step completions, and anything else routed to this task. Each entry carries the full event payload (`data`), plus `sequence`, `actor`, and timestamps, matching the task events endpoint, so the timeline is self-contained.'
                       generated_at:
                         type: string
                         example: '2026-10-08T19:21:10.859615Z'

@@ -91,7 +91,7 @@ func registerUpCommand(accountID string) {
 
 			// Phase 1: wait for snapshot ready
 			fmt.Printf("Waiting for snapshot on environment %s...\n", envID)
-			snapshotID, err := waitForSnapshot(accountID, envID, params, time.Duration(pollInterval)*time.Second, time.Duration(maxWait)*time.Second)
+			snapshotID, manifest, err := waitForSnapshot(accountID, envID, params, time.Duration(pollInterval)*time.Second, time.Duration(maxWait)*time.Second)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 				os.Exit(1)
@@ -109,18 +109,17 @@ func registerUpCommand(accountID string) {
 
 			// Phase 3: wait for VM ready
 			fmt.Println("Waiting for VM to boot...")
-			vmData, err := waitForVMReady(accountID, vmID, params, time.Duration(pollInterval)*time.Second, time.Duration(maxWait)*time.Second)
+			err = waitForVMReady(accountID, vmID, params, time.Duration(pollInterval)*time.Second, time.Duration(maxWait)*time.Second)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 				os.Exit(1)
 			}
 
 			fmt.Printf("\nVM ready: %s\n", vmID)
-			if ports, ok := vmData["port_mappings"].([]interface{}); ok {
-				for _, p := range ports {
-					if pm, ok := p.(map[string]interface{}); ok {
-						fmt.Printf("  %-15s %s\n", pm["name"], pm["url"])
-					}
+			if lines := serviceLines(manifest); len(lines) > 0 {
+				fmt.Println("Services are reachable inside the VM:")
+				for _, line := range lines {
+					fmt.Println(line)
 				}
 			}
 		},
@@ -131,17 +130,19 @@ func registerUpCommand(accountID string) {
 	cli.Root.AddCommand(cmd)
 }
 
-func waitForSnapshot(accountID, envID string, params *viper.Viper, poll, maxWait time.Duration) (string, error) {
+// waitForSnapshot returns the ready base snapshot's id and the environment's
+// manifest, as read on the poll that found the snapshot ready.
+func waitForSnapshot(accountID, envID string, params *viper.Viper, poll, maxWait time.Duration) (string, map[string]interface{}, error) {
 	deadline := time.Now().Add(maxWait)
 	for {
 		_, decoded, err := OpenapiGetAnEnvironment(accountID, envID, params)
 		if err != nil {
-			return "", fmt.Errorf("fetching environment: %w", err)
+			return "", nil, fmt.Errorf("fetching environment: %w", err)
 		}
 
 		data, _ := decoded["data"].(map[string]interface{})
 		if data == nil {
-			return "", fmt.Errorf("unexpected response format")
+			return "", nil, fmt.Errorf("unexpected response format")
 		}
 
 		snap, _ := data["base_snapshot"].(map[string]interface{})
@@ -149,19 +150,39 @@ func waitForSnapshot(accountID, envID string, params *viper.Viper, poll, maxWait
 			status, _ := snap["status"].(string)
 			id, _ := snap["id"].(string)
 			if status == "ready" && id != "" {
-				return id, nil
+				manifest, _ := data["manifest"].(map[string]interface{})
+				return id, manifest, nil
 			}
 			if status == "failed" {
-				return "", fmt.Errorf("snapshot generation failed")
+				return "", nil, fmt.Errorf("snapshot generation failed")
 			}
 			fmt.Printf("  snapshot status: %s\n", status)
 		}
 
 		if time.Now().After(deadline) {
-			return "", fmt.Errorf("timed out after %s waiting for snapshot", maxWait)
+			return "", nil, fmt.Errorf("timed out after %s waiting for snapshot", maxWait)
 		}
 		time.Sleep(poll)
 	}
+}
+
+// serviceLines lists each port the manifest's services declare. VMs have no
+// public service URLs, so a service is reached on localhost inside the VM.
+func serviceLines(manifest map[string]interface{}) []string {
+	services, _ := manifest["services"].([]interface{})
+	var lines []string
+	for _, s := range services {
+		service, _ := s.(map[string]interface{})
+		name, _ := service["name"].(string)
+		ports, _ := service["ports"].([]interface{})
+		for _, p := range ports {
+			mapping, _ := p.(map[string]interface{})
+			if port, ok := mapping["port"].(float64); ok {
+				lines = append(lines, fmt.Sprintf("  %-15s port %d, http://localhost:%d", name, int(port), int(port)))
+			}
+		}
+	}
+	return lines
 }
 
 func createVMWithRetry(accountID, envID, snapshotID string, params *viper.Viper) (string, error) {
@@ -198,32 +219,32 @@ func createVMWithRetry(accountID, envID, snapshotID string, params *viper.Viper)
 	return "", fmt.Errorf("failed after retries: %w", lastErr)
 }
 
-func waitForVMReady(accountID, vmID string, params *viper.Viper, poll, maxWait time.Duration) (map[string]interface{}, error) {
+func waitForVMReady(accountID, vmID string, params *viper.Viper, poll, maxWait time.Duration) error {
 	deadline := time.Now().Add(maxWait)
 	for {
 		_, decoded, err := OpenapiGetAVM(accountID, vmID, params)
 		if err != nil {
-			return nil, fmt.Errorf("fetching VM: %w", err)
+			return fmt.Errorf("fetching VM: %w", err)
 		}
 
 		data, _ := decoded["data"].(map[string]interface{})
 		if data == nil {
-			return nil, fmt.Errorf("unexpected response format")
+			return fmt.Errorf("unexpected response format")
 		}
 
 		status, _ := data["status"].(string)
 		ready, _ := data["ready"].(bool)
 
 		if ready {
-			return data, nil
+			return nil
 		}
 		if status == "failed" || status == "stopped" {
 			errMsg, _ := data["error"].(string)
-			return nil, fmt.Errorf("VM entered %s state: %s", status, errMsg)
+			return fmt.Errorf("VM entered %s state: %s", status, errMsg)
 		}
 
 		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("timed out after %s waiting for VM (status: %s)", maxWait, status)
+			return fmt.Errorf("timed out after %s waiting for VM (status: %s)", maxWait, status)
 		}
 		time.Sleep(poll)
 	}
