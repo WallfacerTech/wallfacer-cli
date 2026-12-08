@@ -2651,20 +2651,20 @@ components:
           description: 'Port number inside the VM. Required.'
         name:
           type: string
-          description: "Unique name for this port mapping. Used to look up the public URL in\nthe VM's port_mappings list."
+          description: 'Unique name for this port, used to identify it in the manifest. Required.'
         protocol:
           type: string
           enum:
             - http
             - ws
             - tcp
-          description: 'Protocol hint used by the public URL router. Default: tcp.'
+          description: 'Protocol the port speaks. Descriptive only. Default: tcp.'
       additionalProperties: false
       type: object
       required:
         - port
         - name
-      description: 'PortMapping declares a port exposed by a service.'
+      description: 'PortMapping declares a port a service listens on inside the VM.'
     AesSecrets:
       properties: {  }
       additionalProperties: false
@@ -2690,7 +2690,7 @@ components:
           items:
             $ref: '#/components/schemas/AesPortMapping'
           type: array
-          description: "Ports exposed by this service. Each entry becomes a public URL available\nto the service's consumers."
+          description: "Ports this service listens on inside the VM, reachable there at\nhttp://localhost:<port>. Declaring a port exposes nothing outside the VM."
         healthcheck:
           $ref: '#/components/schemas/AesHealthcheck'
           description: "Readiness probe. The service is not considered started until this\npasses. Dependents wait for it."
