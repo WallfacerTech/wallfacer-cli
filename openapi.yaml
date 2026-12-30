@@ -1772,12 +1772,11 @@ components:
           description: 'Human-readable reason the session closed with a failure (e.g. a provider 400 for an un-deployed model, or an environment setup error). Null unless the session closed in an error state; pair it with `close_reason` to distinguish a failed close from a clean or user-initiated one.'
         origin_channel:
           type: string
-          description: "Where this conversation started, which is also where it is answered. Never null.\n\n- `app`: the conversation composer in our own clients.\n- `slack`: a connected Slack workspace.\n- `email`: the address the agent receives mail at.\n- `github`: an issue or pull request thread the agent is party to.\n\n`voice` is not here and cannot be: a call is recorded once it has ended and nothing is sent back on it, so work a call started is answered in the app.\n\nThe origin channel owns a conversation for its lifetime. The agent replies there automatically, and every message shows here whichever channel it travelled on."
+          description: "Where this conversation started, which is also where it is answered. Never null.\n\n- `app`: the conversation composer in our own clients.\n- `slack`: a connected Slack workspace.\n- `email`: the address the agent receives mail at.\n\n`voice` is not here and cannot be: a call is recorded once it has ended and nothing is sent back on it, so work a call started is answered in the app.\n\nThe origin channel owns a conversation for its lifetime. The agent replies there automatically, and every message shows here whichever channel it travelled on."
           enum:
             - app
             - slack
             - email
-            - github
         can_send:
           type: boolean
           description: 'Whether you can send a message to this session. False for a conversation that started on another channel: it is answered there, so render the transcript without a composer rather than letting a send fail. `send_restriction` carries the reason to show and where to send the person instead. Posting anyway returns 409.'
@@ -1792,7 +1791,6 @@ components:
               enum:
                 - slack
                 - email
-                - github
               description: 'The channel that owns this conversation.'
             reason:
               type: string
@@ -2083,6 +2081,10 @@ components:
               type: integer
               nullable: true
               description: 'For `retrying`: how many attempts have been made so far. Counted per cause, so a task that hit both a capacity wait and an infrastructure death reports the count for the cause named in `summary`. Capacity retries run a ~75 minute ladder; infrastructure-death retries are bounded at two, after which the task fails with the underlying reason.'
+        open_question:
+          type: string
+          nullable: true
+          description: "The question the task's agent is waiting on, or null when it is waiting on none. The agent asked it in the place its work came from, and an answer is a reply there.\n\n- `question_id`: the question's id.\n- `question`: the question as the agent asked it.\n- `place_url`: the link to where it was asked.\n- `recommendation`: what the agent will do if nobody answers.\n- `place_url` and `recommendation` are null for a question asked before they were recorded.\n- `asked_at`: ISO 8601 timestamp it was asked.\n- `proceeds_at`: ISO 8601 timestamp the agent proceeds on its recommendation if nobody has answered.\n- `session_id`: the session waiting on it."
         vm_state:
           type: string
         last_activity_at:
@@ -7070,7 +7072,7 @@ paths:
                         binding_constraint:
                           type: string
                           example: null
-                          description: "What's blocking the task from advancing. Null while the task is advancing freely.\n\n- `kind`: what the task is blocked on, one of:\n  - `question`: the agent asked a person a question and is waiting on the answer. Carries `session_id`, the session the question is parked on - an answer is an ordinary message on that session, there is no separate resolve endpoint. Raised only for a question asked on the app's own thread; one asked in a Slack room stays `action_running`, because the reader here is a bystander to it.\n  - `waiting`: a step is watching a condition and re-checking on a cadence. Carries `checks_used` and `max_checks` (how many of the scheduled re-checks have run and the budget), and `next_check_at` / `deadline_at`. Checks triggered early by a matching event are extra reads, not scheduled ones: they leave `checks_used` and `next_check_at` alone, so the cadence the step declares is what the budget measures.\n  - `retrying`: the task is waiting for compute capacity and will retry automatically. Carries `next_retry_seconds` (the wait before the next attempt), `retries` (attempts made so far) and `code`: `account_computer_limit_reached` when the account is already running its limit of computers (it starts on its own once one stops; stopping one, or asking Wallfacer to raise the limit, unblocks it), otherwise null.\n  - `action_running`: a step is in flight.\n  - `paused`: a person paused the task.\n- `summary`: short human-readable description.\n- `since`: ISO 8601 timestamp the constraint started at."
+                          description: "What's blocking the task from advancing. Null while the task is advancing freely.\n\n- `kind`: what the task is blocked on, one of:\n  - `question`: the agent asked a question in the place its work came from and is waiting on the answer. Carries `session_id`, the session the question is parked on. The question itself, where it was asked and when the agent proceeds are in `open_question`.\n  - `waiting`: a step is watching a condition and re-checking on a cadence. Carries `checks_used` and `max_checks` (how many of the scheduled re-checks have run and the budget), and `next_check_at` / `deadline_at`. Checks triggered early by a matching event are extra reads, not scheduled ones: they leave `checks_used` and `next_check_at` alone, so the cadence the step declares is what the budget measures.\n  - `retrying`: the task is waiting for compute capacity and will retry automatically. Carries `next_retry_seconds` (the wait before the next attempt), `retries` (attempts made so far) and `code`: `account_computer_limit_reached` when the account is already running its limit of computers (it starts on its own once one stops; stopping one, or asking Wallfacer to raise the limit, unblocks it), otherwise null.\n  - `action_running`: a step is in flight.\n  - `paused`: a person paused the task.\n- `summary`: short human-readable description.\n- `since`: ISO 8601 timestamp the constraint started at."
                           nullable: true
                           enum:
                             - question
@@ -7078,6 +7080,11 @@ paths:
                             - retrying
                             - action_running
                             - paused
+                        open_question:
+                          type: string
+                          example: null
+                          description: "The question the task's agent is waiting on, or null when it is waiting on none. The agent asked it in the place its work came from, and an answer is a reply there.\n\n- `question_id`: the question's id.\n- `question`: the question as the agent asked it.\n- `place_url`: the link to where it was asked.\n- `recommendation`: what the agent will do if nobody answers.\n- `place_url` and `recommendation` are null for a question asked before they were recorded.\n- `asked_at`: ISO 8601 timestamp it was asked.\n- `proceeds_at`: ISO 8601 timestamp the agent proceeds on its recommendation if nobody has answered.\n- `session_id`: the session waiting on it."
+                          nullable: true
                         vm_state:
                           type: string
                           example: stopped
@@ -7140,6 +7147,7 @@ paths:
                       - error_details
                       - done_details
                       - binding_constraint
+                      - open_question
                       - last_activity_at
                       - last_event_at
                       - last_message_preview
@@ -7333,22 +7341,22 @@ paths:
         -
           in: query
           name: needs_me
-          description: 'The inbox. Returns only tasks waiting on you: a task you own that stopped in error, or one you own that is waiting on an answer to a question its agent asked you in the app. Unowned tasks never route here; find those with `unassigned=true`. The headline inbox filter.'
+          description: 'The inbox. Returns only tasks waiting on you: a task you own that stopped in error. Unowned tasks never route here; find those with `unassigned=true`. The headline inbox filter.'
           example: true
           required: false
           schema:
             type: boolean
-            description: 'The inbox. Returns only tasks waiting on you: a task you own that stopped in error, or one you own that is waiting on an answer to a question its agent asked you in the app. Unowned tasks never route here; find those with `unassigned=true`. The headline inbox filter.'
+            description: 'The inbox. Returns only tasks waiting on you: a task you own that stopped in error. Unowned tasks never route here; find those with `unassigned=true`. The headline inbox filter.'
             example: true
         -
           in: query
           name: awaiting_human
-          description: 'Returns every task currently waiting on a person: stopped in error, or waiting on an answer to a question its agent asked in the app. A question the agent put to a Slack room does not count, since it is answered there rather than here. A task parked on a `wait` step is not waiting on anybody here: it resolves from a signal in the system the work lives in. Combine with `unassigned=true` for the shared "needs someone" queue.'
+          description: 'Returns every task that stopped in error and is waiting on a person to triage it. A task whose agent is waiting on an answer to a question does not count: the question was asked where the work came from and is answered there, and the agent proceeds on its own at the deadline. A task parked on a `wait` step is not waiting on anybody here: it resolves from a signal in the system the work lives in. Combine with `unassigned=true` for the shared "needs someone" queue.'
           example: false
           required: false
           schema:
             type: boolean
-            description: 'Returns every task currently waiting on a person: stopped in error, or waiting on an answer to a question its agent asked in the app. A question the agent put to a Slack room does not count, since it is answered there rather than here. A task parked on a `wait` step is not waiting on anybody here: it resolves from a signal in the system the work lives in. Combine with `unassigned=true` for the shared "needs someone" queue.'
+            description: 'Returns every task that stopped in error and is waiting on a person to triage it. A task whose agent is waiting on an answer to a question does not count: the question was asked where the work came from and is answered there, and the agent proceeds on its own at the deadline. A task parked on a `wait` step is not waiting on anybody here: it resolves from a signal in the system the work lives in. Combine with `unassigned=true` for the shared "needs someone" queue.'
             example: false
         -
           in: query
@@ -7403,32 +7411,32 @@ paths:
         -
           in: query
           name: pipeline_id
-          description: 'Filter to tasks running against this pipeline.'
+          description: 'Filter to tasks running against this pipeline. Must be a full UUID.'
           example: null
           required: false
           schema:
             type: string
-            description: 'Filter to tasks running against this pipeline.'
+            description: 'Filter to tasks running against this pipeline. Must be a full UUID.'
             example: null
         -
           in: query
           name: environment_id
-          description: 'Filter to tasks whose steps run against this environment.'
+          description: 'Filter to tasks whose steps run against this environment. Must be a full UUID.'
           example: null
           required: false
           schema:
             type: string
-            description: 'Filter to tasks whose steps run against this environment.'
+            description: 'Filter to tasks whose steps run against this environment. Must be a full UUID.'
             example: null
         -
           in: query
           name: parent_task_id
-          description: 'Filter to subtasks of this parent task.'
+          description: 'Filter to subtasks of this parent task. Must be a full UUID.'
           example: null
           required: false
           schema:
             type: string
-            description: 'Filter to subtasks of this parent task.'
+            description: 'Filter to subtasks of this parent task. Must be a full UUID.'
             example: null
         -
           in: query
@@ -7635,6 +7643,21 @@ paths:
                   type: string
                   description: 'Must not be greater than 255 characters.'
                   example: b
+                  nullable: true
+                pipeline_id:
+                  type: string
+                  description: 'Must be a valid UUID.'
+                  example: a4855dc5-0acb-33c3-b921-f4291f719ca0
+                  nullable: true
+                environment_id:
+                  type: string
+                  description: 'Must be a valid UUID.'
+                  example: c90237e9-ced5-3af6-88ea-84aeaa148878
+                  nullable: true
+                parent_task_id:
+                  type: string
+                  description: 'Must be a valid UUID.'
+                  example: a1a0a47d-e8c3-3cf0-8e6e-c1ff9dca5d1f
                   nullable: true
     post:
       summary: 'Create a task'
@@ -9063,6 +9086,33 @@ paths:
                         code:
                           type: string
                           example: forbidden
+        409:
+          description: 'Another create with the same `client_send_id` is still running on this task. Retry with the same id; once it finishes, the retry returns the session it started.'
+          content:
+            application/json:
+              schema:
+                type: object
+                example:
+                  errors:
+                    -
+                      message: 'A request with this client_send_id is already being processed.'
+                      code: idempotency_conflict
+                properties:
+                  errors:
+                    type: array
+                    example:
+                      -
+                        message: 'A request with this client_send_id is already being processed.'
+                        code: idempotency_conflict
+                    items:
+                      type: object
+                      properties:
+                        message:
+                          type: string
+                          example: 'A request with this client_send_id is already being processed.'
+                        code:
+                          type: string
+                          example: idempotency_conflict
         422:
           description: ''
           content:
@@ -9282,6 +9332,11 @@ paths:
                         enum:
                           - utf-8
                         nullable: true
+                client_send_id:
+                  type: string
+                  description: 'Optional. An id you mint for the first message, at most 64 characters, stored on it and returned as its `client_send_id`, the same as on every later message sent to the session. Keep it across retries of this request. A create whose `client_send_id` a session of this task already holds starts nothing: the response is that session, with status 200, however long after the first request the retry comes. Must not be greater than 64 characters.'
+                  example: 0b6f3c1e-8a52-4d0e-9a7e-2f1c5d9b4e33
+                  nullable: true
     parameters:
       -
         in: path
@@ -9706,6 +9761,16 @@ paths:
             example: desc
         -
           in: query
+          name: client_send_id
+          description: 'Return only the message stored for the send you gave this `client_send_id` when you sent it. An empty page means that send never reached the conversation. Use it to settle a send whose response was lost.'
+          example: 0b6f3c1e-8a52-4d0e-9a7e-2f1c5d9b4e33
+          required: false
+          schema:
+            type: string
+            description: 'Return only the message stored for the send you gave this `client_send_id` when you sent it. An empty page means that send never reached the conversation. Use it to settle a send whose response was lost.'
+            example: 0b6f3c1e-8a52-4d0e-9a7e-2f1c5d9b4e33
+        -
+          in: query
           name: cursor
           description: 'Opaque pagination cursor. Pass the `meta.next_cursor` value from a previous response to fetch the next page; omit it for the first page.'
           example: architecto
@@ -9935,12 +10000,11 @@ paths:
                         channel:
                           type: string
                           example: app
-                          description: "Where this message arrived from or was delivered to:\n\n- `app`: the conversation composer in our own clients.\n- `slack`: a connected Slack workspace.\n- `email`: the address the agent receives mail at.\n- `github`: an issue or pull request thread the agent is party to.\n- `voice`: a call the agent is on. `call_channel` says whether the line was said out loud or typed into the meeting chat."
+                          description: "Where this message arrived from or was delivered to:\n\n- `app`: the conversation composer in our own clients.\n- `slack`: a connected Slack workspace.\n- `email`: the address the agent receives mail at.\n- `voice`: a call the agent is on. `call_channel` says whether the line was said out loud or typed into the meeting chat."
                           enum:
                             - app
                             - slack
                             - email
-                            - github
                             - voice
                         call_channel:
                           type: string
@@ -9960,6 +10024,11 @@ paths:
                               type: string
                               example: platform
                           description: "Who produced this message. Always present, and captured when the message was written, so it keeps rendering correctly after the person is renamed, joins the account, or leaves it. Render the sender from this rather than by looking a user id up: most senders on a channel have no account with us, and a `user_id` of `null` is normal rather than an error.\n\nThe `kind` field says which shape to expect:\n\n- `user`: a person on your account. Carries `user_id`, `display_name`, `email_at_time`.\n- `ai`: one of your agents. Carries `ai_user_id`, `display_name`, `harness`, `model_identifier`.\n- `external`: somebody with no account here. Carries `provider`, `external_id`, `display_name`, `email_at_time`, and `user_id` when their address matched one of your members.\n- `system`: produced by the platform rather than by a person or an agent. Covers non-conversational marker messages and older messages whose author can no longer be resolved; render it as an unattributed platform message."
+                        client_send_id:
+                          type: string
+                          example: null
+                          description: 'The id the sending client gave this send in `POST .../messages`, returned as it was sent. Null for every message sent without one, including everything the agent and the platform write.'
+                          nullable: true
                         created_at:
                           type: string
                           example: '2026-10-08T19:21:09.651070Z'
@@ -9982,6 +10051,7 @@ paths:
                       - channel
                       - call_channel
                       - actor
+                      - client_send_id
                       - created_at
                       - updated_at
                   links:
@@ -10211,12 +10281,11 @@ paths:
                       channel:
                         type: string
                         example: app
-                        description: "Where this message arrived from or was delivered to:\n\n- `app`: the conversation composer in our own clients.\n- `slack`: a connected Slack workspace.\n- `email`: the address the agent receives mail at.\n- `github`: an issue or pull request thread the agent is party to.\n- `voice`: a call the agent is on. `call_channel` says whether the line was said out loud or typed into the meeting chat."
+                        description: "Where this message arrived from or was delivered to:\n\n- `app`: the conversation composer in our own clients.\n- `slack`: a connected Slack workspace.\n- `email`: the address the agent receives mail at.\n- `voice`: a call the agent is on. `call_channel` says whether the line was said out loud or typed into the meeting chat."
                         enum:
                           - app
                           - slack
                           - email
-                          - github
                           - voice
                       call_channel:
                         type: string
@@ -10236,6 +10305,11 @@ paths:
                             type: string
                             example: platform
                         description: "Who produced this message. Always present, and captured when the message was written, so it keeps rendering correctly after the person is renamed, joins the account, or leaves it. Render the sender from this rather than by looking a user id up: most senders on a channel have no account with us, and a `user_id` of `null` is normal rather than an error.\n\nThe `kind` field says which shape to expect:\n\n- `user`: a person on your account. Carries `user_id`, `display_name`, `email_at_time`.\n- `ai`: one of your agents. Carries `ai_user_id`, `display_name`, `harness`, `model_identifier`.\n- `external`: somebody with no account here. Carries `provider`, `external_id`, `display_name`, `email_at_time`, and `user_id` when their address matched one of your members.\n- `system`: produced by the platform rather than by a person or an agent. Covers non-conversational marker messages and older messages whose author can no longer be resolved; render it as an unattributed platform message."
+                      client_send_id:
+                        type: string
+                        example: null
+                        description: 'The id the sending client gave this send in `POST .../messages`, returned as it was sent. Null for every message sent without one, including everything the agent and the platform write.'
+                        nullable: true
                       created_at:
                         type: string
                         example: '2026-10-08T19:21:09.759063Z'
@@ -10258,6 +10332,7 @@ paths:
                       - channel
                       - call_channel
                       - actor
+                      - client_send_id
                       - created_at
                       - updated_at
         401:
@@ -10525,6 +10600,11 @@ paths:
                         enum:
                           - utf-8
                         nullable: true
+                client_send_id:
+                  type: string
+                  description: "Optional. An id you mint for this send, at most 64 characters, stored on the message and returned as its `client_send_id`. Mint one per send and keep it across retries of that send. A send whose `client_send_id` this session already holds is not sent again: the response is the message the first send became, with status 200, however long after the first send the retry comes. To learn whether a send landed without retrying it, list the session's messages filtered by `client_send_id`. Must not be greater than 64 characters."
+                  example: 0b6f3c1e-8a52-4d0e-9a7e-2f1c5d9b4e33
+                  nullable: true
     parameters:
       -
         in: path
@@ -10679,12 +10759,11 @@ paths:
                       channel:
                         type: string
                         example: app
-                        description: "Where this message arrived from or was delivered to:\n\n- `app`: the conversation composer in our own clients.\n- `slack`: a connected Slack workspace.\n- `email`: the address the agent receives mail at.\n- `github`: an issue or pull request thread the agent is party to.\n- `voice`: a call the agent is on. `call_channel` says whether the line was said out loud or typed into the meeting chat."
+                        description: "Where this message arrived from or was delivered to:\n\n- `app`: the conversation composer in our own clients.\n- `slack`: a connected Slack workspace.\n- `email`: the address the agent receives mail at.\n- `voice`: a call the agent is on. `call_channel` says whether the line was said out loud or typed into the meeting chat."
                         enum:
                           - app
                           - slack
                           - email
-                          - github
                           - voice
                       call_channel:
                         type: string
@@ -10704,6 +10783,11 @@ paths:
                             type: string
                             example: platform
                         description: "Who produced this message. Always present, and captured when the message was written, so it keeps rendering correctly after the person is renamed, joins the account, or leaves it. Render the sender from this rather than by looking a user id up: most senders on a channel have no account with us, and a `user_id` of `null` is normal rather than an error.\n\nThe `kind` field says which shape to expect:\n\n- `user`: a person on your account. Carries `user_id`, `display_name`, `email_at_time`.\n- `ai`: one of your agents. Carries `ai_user_id`, `display_name`, `harness`, `model_identifier`.\n- `external`: somebody with no account here. Carries `provider`, `external_id`, `display_name`, `email_at_time`, and `user_id` when their address matched one of your members.\n- `system`: produced by the platform rather than by a person or an agent. Covers non-conversational marker messages and older messages whose author can no longer be resolved; render it as an unattributed platform message."
+                      client_send_id:
+                        type: string
+                        example: null
+                        description: 'The id the sending client gave this send in `POST .../messages`, returned as it was sent. Null for every message sent without one, including everything the agent and the platform write.'
+                        nullable: true
                       created_at:
                         type: string
                         example: '2026-10-08T19:21:09.813200Z'
@@ -10726,6 +10810,7 @@ paths:
                       - channel
                       - call_channel
                       - actor
+                      - client_send_id
                       - created_at
                       - updated_at
         401:
@@ -15504,12 +15589,12 @@ paths:
         -
           in: query
           name: objective_id
-          description: 'Only todos in service of this objective.'
+          description: 'Only todos in service of this objective. Must be a full UUID.'
           example: 019f2c1a-0e64-7a3b-9f10-2b6d8a5c4e77
           required: false
           schema:
             type: string
-            description: 'Only todos in service of this objective.'
+            description: 'Only todos in service of this objective. Must be a full UUID.'
             example: 019f2c1a-0e64-7a3b-9f10-2b6d8a5c4e77
         -
           in: query
@@ -15681,6 +15766,18 @@ paths:
                           example: not_found
       tags:
         - 'Agent Todos'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                objective_id:
+                  type: string
+                  description: 'Must be a valid UUID.'
+                  example: 6ff8f7f6-1eb3-3525-be4a-3932c805afed
+                  nullable: true
     parameters:
       -
         in: path
@@ -21042,12 +21139,12 @@ paths:
         -
           in: query
           name: session_id
-          description: 'Only requests made from this conversation.'
+          description: 'Only requests made from this conversation. Must be a full UUID.'
           example: null
           required: false
           schema:
             type: string
-            description: 'Only requests made from this conversation.'
+            description: 'Only requests made from this conversation. Must be a full UUID.'
             example: null
         -
           in: query
@@ -21206,6 +21303,18 @@ paths:
                           example: not_found
       tags:
         - Credentials
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                session_id:
+                  type: string
+                  description: 'Must be a valid UUID.'
+                  example: 6ff8f7f6-1eb3-3525-be4a-3932c805afed
+                  nullable: true
     parameters:
       -
         in: path
@@ -22458,12 +22567,12 @@ paths:
         -
           in: query
           name: task_id
-          description: 'Filter to events attached to a specific task.'
+          description: 'Filter to events attached to a specific task. Must be a full UUID.'
           example: architecto
           required: false
           schema:
             type: string
-            description: 'Filter to events attached to a specific task.'
+            description: 'Filter to events attached to a specific task. Must be a full UUID.'
             example: architecto
         -
           in: query
@@ -22609,6 +22718,18 @@ paths:
                     $ref: '#/components/schemas/PaginationMeta'
       tags:
         - Events
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                task_id:
+                  type: string
+                  description: 'Must be a valid UUID.'
+                  example: 6ff8f7f6-1eb3-3525-be4a-3932c805afed
+                  nullable: true
     post:
       summary: 'Ingest an event'
       operationId: ingestAnEvent
